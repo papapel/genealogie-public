@@ -18,6 +18,7 @@ h1{margin:0;font-size:clamp(24px,3.4vw,38px);line-height:1.08;font-weight:700;le
 .vues button{border:0;background:none;border-radius:8px;min-height:40px;padding:0 14px}
 .vues button[aria-pressed=true]{background:var(--encre);color:var(--fond)}
 #recherche{border:0;background:var(--champ);border-radius:10px;padding:0 14px;min-height:46px;width:210px}
+#contribuer{border:0;background:var(--encre);color:var(--fond);border-radius:10px;min-height:46px;padding:0 16px;font-weight:600;flex:none}
 #branches{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}
 #branches button{border:2px solid transparent;border-radius:99px;min-height:40px;padding:0 16px;font-weight:600}
 #branches button[aria-pressed=true]{border-color:var(--encre);box-shadow:inset 0 0 0 2px var(--fond)}
@@ -47,6 +48,8 @@ main{flex:1;display:flex;min-height:0;position:relative}
 .carte .dates{font-size:13px;font-variant-numeric:tabular-nums}
 .carte.allie{background:var(--fond);color:var(--encre)}
 .carte.vivant{background:var(--fond);color:var(--doux);border:2px dashed var(--trait)}
+.carte{position:relative}
+.carte em{position:absolute;right:-2px;top:-10px;background:var(--encre);color:var(--fond);font-style:normal;font-size:13px;font-weight:600;border-radius:99px;padding:1px 10px}
 .carte[aria-current=true]{outline:4px solid var(--encre);outline-offset:2px}
 .efface{opacity:.16}
 #zoom{position:absolute;left:16px;bottom:16px;display:flex;background:var(--encre);color:var(--fond);border-radius:10px}
@@ -70,15 +73,60 @@ main{flex:1;display:flex;min-height:0;position:relative}
 .corps h3:first-child{margin-top:0}
 .corps p{margin:0;overflow-wrap:break-word}
 .corps .source{color:var(--doux);font-size:14px}
-.corps ul{list-style:none;margin:0;padding:0}
-.corps li button{border:0;background:none;padding:10px 0;min-height:44px;text-align:left;text-decoration:underline;text-underline-offset:3px}
+.fort{display:block;width:100%;border:0;background:var(--encre);color:var(--fond);border-radius:10px;padding:11px 16px;min-height:46px;text-align:center;text-decoration:none;font-weight:600}
+.contribuer{margin-top:28px;padding-top:4px;border-top:1px solid var(--trait)}
+.ajouts{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.ajouts button,.corps>button:not(.fort){border:0;background:var(--champ);border-radius:10px;min-height:44px;padding:0 14px}
+.corps>button,.corps>a{margin-top:12px}
+.corps .leger{margin-left:0;background:none!important;text-decoration:underline;padding:0!important}
+.corps label{display:block;margin-top:14px}
+.corps label span{display:block;font-weight:600;margin-bottom:4px}
+.corps input[type=text],.corps input[type=email],.corps select,.corps textarea{width:100%;border:1px solid var(--doux);background:var(--fond);border-radius:8px;padding:9px 12px;min-height:44px}
+.corps .case{display:flex;gap:10px;align-items:center;flex-direction:row-reverse;justify-content:flex-end}
+.corps .case span{margin:0}.case input{width:22px;height:22px}
+
+form .fort{margin-top:18px}.fort:disabled{opacity:.45;cursor:default}
+.corps .alerte{margin-top:10px;font-weight:600}
+.corps .case span{font-weight:400;font-size:15px}
+.corps details{margin-top:20px}.changement{margin-top:18px}
+.ajouts a.bouton{display:inline-flex;align-items:center;background:var(--champ);border-radius:10px;min-height:44px;padding:0 14px;color:inherit;text-decoration:none}
+.corps form .fort,.corps>.fort{margin-top:18px}
+#barre{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:12px 20px;background:var(--encre);color:var(--fond)}
+#barre>div{flex:1 1 260px}
+#barre strong,#barre span{display:block}
+#barre strong{font-size:18px;line-height:1.25}
+#barre p{margin:4px 0 0}
+#barre button{width:auto;min-height:46px;padding:0 14px;border-radius:10px;border:1px solid var(--fond);background:none;color:inherit}
+#barre .fort{background:var(--dupuy);border-color:var(--dupuy);color:#17191f;font-size:18px;padding:0 22px;min-height:52px}
+#comparer{flex:1;overflow:auto;padding:20px 20px 48px}
+.meld{max-width:1100px;margin:auto}
+.meld section{margin-top:28px}
+.meld h2{margin:0 0 8px;font-size:22px;line-height:1.2}
+.meld h2 small{font-weight:400;font-size:16px;color:var(--doux)}
+.rang{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:3px;margin-bottom:3px}
+.rang>div{padding:10px 14px;position:relative}
+.rang p{margin:0;overflow-wrap:anywhere}
+.rang .source{font-size:14px;color:var(--doux)}
+.avant{background:light-dark(#fde4e2,#4a2322)}
+.apres{background:light-dark(#dcf3e4,#1c3f2c)}
+.apres button{border:0;background:none;text-decoration:underline;min-height:44px;padding:0;margin-top:2px}
+.tetes{position:sticky;top:-20px;background:var(--fond);z-index:1}
+.tetes strong{padding:12px 14px}
 
 @media(max-width:800px){
   header{grid-template-columns:1fr;padding:12px 16px 10px;gap:10px}
-  #recherche{flex:1;width:auto}
+  .outils{flex-wrap:wrap}
+  #contribuer{margin-left:auto}
+  #recherche{flex:1 0 100%;order:3;width:auto}
   #branches{flex-wrap:nowrap;overflow-x:auto;margin:0 -16px;padding:2px 16px}
   #branches button{flex:none}
-  main:has(#fiche:not([hidden])) #defile{padding-bottom:75vh}
+  main:has(#fiche:not([hidden])) #taille{margin-bottom:75vh}
+  #barre{padding:10px 16px}
+  #barre>div{flex-basis:100%}
+  #barre .fort{flex:1;order:-1;flex-basis:100%}
+  #barre>div{order:-2}
+  .vues button{padding:0 11px}
+  #comparer{padding-inline:16px}
   #fiche{position:absolute;inset:auto 0 0;width:auto;max-height:72%;border:0;border-top:1px solid var(--trait);border-radius:16px 16px 0 0;box-shadow:0 -8px 30px #0004}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}

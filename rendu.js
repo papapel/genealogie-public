@@ -1,0 +1,481 @@
+// Rendu : dessine ce que décrit modele.js. Aucune donnée généalogique ici.
+{
+const BRANCHES = { vialletelle: "Vialletelle", dupuy: "Dupuy", buntschu: "Buntschu", proner: "Proner" };
+const $ = id => document.getElementById(id);
+// Toujours du texte, jamais du HTML : les notes viennent du GEDCOM
+const el = (tag, props = {}, ...enfants) => {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...enfants.filter(x => x != null));
+  return e;
+};
+
+const e = p => p.sexe === "F" ? "e" : "";
+function dates(p) {
+  const n = p.naissance?.annee, d = p.deces?.annee;
+  if (n && d) return `${n} – ${d}`;
+  if (n) return `né${e(p)} ${/^vers/i.test(p.naissance.date) ? "vers" : "en"} ${n}`;
+  if (d) return `mort${e(p)} en ${d}`;
+  return p.naissance?.lieu || "Dates inconnues";
+}
+
+// En relecture, l'adresse contient la proposition : ne pas l'écraser
+const aller = id => {
+  if (!relecture && location.hash !== "#" + id) history.pushState(null, "", "#" + id);
+  ouvrir(id); // tout de suite : une frappe rapide ne doit pas tomber dans la fiche précédente
+};
+
+function carte(id) {
+  const p = P[id];
+  const b = el("button", { className: "carte", type: "button" });
+  b.dataset.id = id;
+  if (p.vivant) {
+    b.classList.add("vivant");
+    b.append(el("span", { className: "nom", textContent: "Personne vivante" }), el("span", { className: "dates", textContent: "Fiche masquée" }));
+  } else {
+    if (p.branche) b.classList.add("b-" + p.branche);
+    if (!p.sosa) b.classList.add("allie");
+    if (p.etat) { b.classList.add("change"); b.append(el("em", { textContent: p.etat })); }
+    b.append(el("span", { textContent: prenom(p) }), el("span", { className: "nom", textContent: p.nom || "Nom inconnu" }), el("span", { className: "dates", textContent: dates(p) }));
+  }
+  b.onclick = () => aller(id);
+  return b;
+}
+
+/* ---------- Mise en page : une colonne par génération, les ancêtres à droite ---------- */
+const L = 196, H = 70, COL = 262, PAS = H + 12, MARGE = 24;
+let pos, bas;
+const libre = g => bas[g] ?? 0;
+function poser(id, g, y) { pos[id] = { g, y }; bas[g] = Math.max(libre(g), y + PAS); }
+
+// Place la personne et ses ascendants ; renvoie tous les identifiants posés
+let enCours; // la lignée directe, que descendre() ne doit pas placer à sa place
+function placer(id, g) {
+  const [a, b] = parents(id);
+  const poses = [];
+  if (a) poses.push(...placer(a, g + 1));
+  if (b) poses.push(...placer(b, g + 1));
+
+  // Le bloc : la fratrie et les conjoints des frères et sœurs. La personne reste du côté de son conjoint.
+  const autres = fratrie(id).sort(parNaissance).flatMap(s => [s, ...conjoints(s).filter(c => !familleDe[c])]);
+  const bloc = id === racine ? [id, ...autres] : P[id].sexe === "M" ? [...autres, id] : [id, ...autres];
+  const centre = a ? (pos[a].y + pos[b || a].y) / 2 : libre(g);
+  const voulu = centre - (a ? (bloc.length - 1) * PAS / 2 : 0);
+  const y = Math.max(voulu, libre(g));
+  // Descendre toute la branche avec le bloc, sauf si c'est elle qui occupe déjà cette colonne
+  if (y > voulu && !poses.some(x => pos[x].g === g)) for (const x of poses) poser(x, pos[x].g, pos[x].y + y - voulu);
+  bloc.forEach((x, i) => poser(x, g, y + i * PAS));
+
+  // Descendants du bloc, génération par génération
+  const suite = bloc.filter(s => s === racine || !enCours[s]).flatMap(s => descendre(s, g));
+  return [...poses, ...bloc, ...suite];
+}
+function descendre(s, g) {
+  const ns = enfants(s).filter(n => !pos[n] && !(n in enCours)).sort(parNaissance).flatMap(n => [n, ...conjoints(n).filter(c => !familleDe[c] && !pos[c])]);
+  if (!ns.length) return [];
+  const y0 = Math.max(pos[s].y - (ns.length - 1) * PAS / 2, libre(g - 1));
+  ns.forEach((n, i) => poser(n, g - 1, y0 + i * PAS));
+  return [...ns, ...ns.flatMap(n => descendre(n, g - 1))];
+}
+
+const NS = "http://www.w3.org/2000/svg";
+let minY, minG, large, haut, svg;
+const X = id => MARGE + (pos[id].g - minG) * COL, Y = id => MARGE + pos[id].y - minY;
+const milieu = id => Y(id) + H / 2;
+
+function dessiner() {
+  pos = {}; bas = {}; enCours = {};
+  (function lignee(id) { enCours[id] = true; parents(id).forEach(lignee); })(racine);
+  placer(racine, 0);
+  // Tout ce qui n'est pas atteint (seconde union, parents d'un conjoint…) se place près d'un proche déjà posé
+  for (let bouge = true; bouge;) {
+    bouge = false;
+    for (const id of Object.keys(P)) if (!pos[id]) {
+      const voisin = [[parents(id), -1], [enfants(id), 1], [conjoints(id), 0], [fratrie(id), 0]]
+        .map(([ids, d]) => [ids.find(x => pos[x]), d]).find(([x]) => x);
+      if (!voisin) continue;
+      const g = pos[voisin[0]].g + voisin[1];
+      poser(id, g, Math.max(pos[voisin[0]].y, libre(g)));
+      bouge = true;
+    }
+  }
+  const ids = Object.keys(pos);
+  minY = Math.min(...ids.map(i => pos[i].y)); minG = Math.min(...ids.map(i => pos[i].g));
+  large = Math.max(...ids.map(X)) + L + MARGE; haut = Math.max(...ids.map(Y)) + H + MARGE;
+
+  svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("width", large); svg.setAttribute("height", haut);
+  const couloir = {};
+  for (const f of Object.values(F)) {
+    const ps = [f.pere, f.mere].filter(p => pos[p]), cs = (f.enfants || []).filter(c => pos[c]);
+    const trait = (d, id) => {
+      const t = document.createElementNS(NS, "path");
+      t.setAttribute("d", d);
+      t.setAttribute("class", "lien" + (P[id].branche ? " b-" + P[id].branche : ""));
+      t.dataset.b = P[id].branche || "";
+      svg.append(t);
+    };
+    if (!cs.length) { // couple sans enfant affiché
+      if (ps.length === 2) trait(`M${X(ps[0]) + 20} ${milieu(ps[0])}V${milieu(ps[1])}`, ps[1]);
+      continue;
+    }
+    const autour = ps.length ? ps : cs;
+    // Décalage par famille : deux traits verticaux voisins ne se superposent pas
+    const rangee = couloir[pos[cs[0]].g] = (couloir[pos[cs[0]].g] ?? -1) + 1;
+    const xj = X(cs[0]) + L + (COL - L) / 2 + [0, 12, -12][rangee % 3], yj = autour.reduce((t, p) => t + milieu(p), 0) / autour.length;
+    for (const p of ps) trait(`M${X(p)} ${milieu(p)}H${xj}V${yj}`, p);
+    for (const c of cs) trait(`M${X(c) + L} ${milieu(c)}H${xj}V${yj}`, c);
+  }
+  $("toile").replaceChildren(svg, ...ids.map(id => {
+    const c = carte(id);
+    c.style.left = X(id) + "px"; c.style.top = Y(id) + "px";
+    return c;
+  }));
+}
+
+/* ---------- Zoom et déplacement ---------- */
+const defile = $("defile");
+let z = 1;
+function zoomer(nouveau, cx = defile.clientWidth / 2, cy = defile.clientHeight / 2) {
+  const x = (defile.scrollLeft + cx) / z, y = (defile.scrollTop + cy) / z;
+  z = Math.min(1.6, Math.max(.25, nouveau));
+  $("toile").style.cssText = `width:${large}px;height:${haut}px;transform:scale(${z})`;
+  $("taille").style.cssText = `width:${large * z}px;height:${haut * z}px`;
+  defile.scrollTo(x * z - cx, y * z - cy);
+}
+function centrer(id) {
+  defile.scrollTo((X(id) + L / 2) * z - defile.clientWidth / 2, milieu(id) * z - defile.clientHeight / 2);
+}
+$("plus").onclick = () => zoomer(z * 1.25);
+$("moins").onclick = () => zoomer(z / 1.25);
+$("ajuster").onclick = () => zoomer(Math.min(1, defile.clientWidth / large, defile.clientHeight / haut));
+defile.addEventListener("wheel", ev => {
+  if (!ev.ctrlKey && !ev.metaKey) return;
+  ev.preventDefault();
+  const r = defile.getBoundingClientRect();
+  zoomer(z * Math.exp(-ev.deltaY / 300), ev.clientX - r.left, ev.clientY - r.top);
+}, { passive: false });
+let prise = null, glisse = false;
+defile.addEventListener("pointerdown", ev => {
+  glisse = false;
+  if (ev.pointerType === "mouse" && ev.button === 0) prise = { x: ev.clientX, y: ev.clientY, l: defile.scrollLeft, t: defile.scrollTop };
+});
+addEventListener("pointermove", ev => {
+  if (!prise) return;
+  const dx = ev.clientX - prise.x, dy = ev.clientY - prise.y;
+  if (!glisse && Math.hypot(dx, dy) < 5) return;
+  glisse = true; defile.classList.add("tire");
+  defile.scrollTo(prise.l - dx, prise.t - dy);
+});
+addEventListener("pointerup", () => { prise = null; defile.classList.remove("tire"); });
+defile.addEventListener("click", ev => { if (glisse) { ev.stopPropagation(); ev.preventDefault(); glisse = false; } }, true);
+
+/* ---------- Vue par famille ---------- */
+const ordre = Object.keys(BRANCHES);
+const rang = nom => { const i = ordre.indexOf(nom.toLowerCase()); return i < 0 ? 9 : i; };
+const vide = el("p", { className: "vide", textContent: "Aucune personne ne correspond à cette recherche.", hidden: true });
+function grouper() {
+  const groupes = {};
+  for (const [id, p] of Object.entries(P)) if (!p.vivant) (groupes[p.nom || "Nom inconnu"] ||= []).push(id);
+  $("familles").replaceChildren(...Object.entries(groupes).sort(([a], [b]) => rang(a) - rang(b) || a.localeCompare(b, "fr")).map(([nom, ids]) =>
+    el("section", {}, el("h2", {}, nom + " ", el("small", { textContent: ids.length > 1 ? `${ids.length} personnes` : "1 personne" })),
+      el("div", { className: "grille" }, ...ids.sort(parNaissance).map(carte)))), vide);
+}
+
+let vueActive = "arbre";
+function montrer(vue) {
+  vueActive = vue;
+  for (const v of ["arbre", "familles", "comparer"]) {
+    $(v).hidden = v !== vue;
+    $("vue-" + v).setAttribute("aria-pressed", v === vue);
+  }
+}
+for (const v of ["arbre", "familles", "comparer"]) $("vue-" + v).onclick = () => { if (v === "comparer") clore(); montrer(v); };
+
+/* ---------- Filtres ---------- */
+let brancheActive = null;
+const simple = s => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+let texte;
+const indexer = () => texte = Object.fromEntries(Object.entries(P).map(([id, p]) => [id, p.vivant ? "" : simple([
+  p.prenom, p.usuel, p.nom, p.metier, p.residence, p.naissance?.lieu, p.naissance?.date, p.deces?.lieu, p.deces?.date].filter(Boolean).join(" "))]));
+function filtrer() {
+  const mots = simple($("recherche").value).split(/\s+/).filter(Boolean);
+  const garde = id => (!brancheActive || P[id].branche === brancheActive) && mots.every(m => texte[id].includes(m));
+  for (const c of document.querySelectorAll("#toile .carte")) c.classList.toggle("efface", !garde(c.dataset.id));
+  for (const t of svg.children) t.classList.toggle("efface", !!mots.length || !!brancheActive && t.dataset.b !== brancheActive);
+  let reste = 0;
+  for (const s of document.querySelectorAll("#familles section")) {
+    let n = 0;
+    for (const c of s.querySelectorAll(".carte")) { c.hidden = !garde(c.dataset.id); n += !c.hidden; }
+    s.hidden = !n; reste += n;
+  }
+  vide.hidden = reste > 0;
+  return Object.keys(pos).filter(garde);
+}
+$("recherche").oninput = () => { const r = filtrer(); if ($("recherche").value.trim() && r.length && !$("arbre").hidden) centrer(r[0]); };
+$("recherche").onkeydown = ev => { if (ev.key === "Enter") { const r = filtrer(); if (r.length) aller(r[0]); } };
+for (const [b, nom] of Object.entries(BRANCHES)) {
+  const filtre = el("button", { type: "button", className: "b-" + b, textContent: "Branche " + nom });
+  filtre.setAttribute("aria-pressed", false);
+  filtre.onclick = () => {
+    brancheActive = brancheActive === b ? null : b;
+    for (const x of $("branches").children) x.setAttribute("aria-pressed", x === filtre && !!brancheActive);
+    const r = filtrer();
+    if (brancheActive && r.length && !$("arbre").hidden) centrer(r[0]);
+  };
+  $("branches").append(filtre);
+}
+
+/* ---------- Contribuer ---------- */
+function actualiser() {
+  appliquer(); relier(); dessiner(); grouper(); indexer(); filtrer(); zoomer(z); comparer(); barre();
+}
+const nombre = () => new Set([...brouillon.a.map(x => x.id), ...Object.keys(brouillon.m)]).size;
+const bouton = (t, onclick, className = "") => el("button", { type: "button", textContent: t, onclick, className });
+
+function modeContribution(oui) {
+  clore();
+  apres = oui; ecrireStock(CLE_MODE, oui ? "oui" : "");
+  if (!oui && vueActive === "comparer") montrer("arbre");
+  actualiser();
+}
+$("contribuer").onclick = () => modeContribution(true);
+
+function modifierChamp(id, c, v) {
+  const avant = lireChamp(BASE.personnes[id], c), m = brouillon.m[id] ||= {};
+  if (v.trim() === avant) delete m[c]; else m[c] = v.trim();
+  if (!Object.keys(m).length) delete brouillon.m[id];
+  enregistrer(); actualiser(); marquer(id);
+}
+function ajouter(lien, de) {
+  const id = "N" + (Math.max(0, ...brouillon.a.map(x => +x.id.slice(1))) + 1);
+  brouillon.a.push({ id, lien, de });
+  // Nom proposé par défaut, modifiable
+  const nom = lien === "fratrie" || lien === "pere" || lien === "enfant" && P[de].sexe === "M" ? P[de].nom : "";
+  const sexe = { mere: "F", pere: "M" }[lien];
+  brouillon.m[id] = { ...(nom && { nom }), ...(sexe && { sexe }) };
+  enregistrer(); actualiser(); editer(id); placerVue(id); $("champ-prenom").focus({ preventScroll: true });
+}
+// Retire une personne ajoutée (et celles qui en dépendent), ou annule les changements d'une fiche
+function annuler(id) {
+  const retires = new Set([id]);
+  if (brouillon.a.some(x => x.id === id)) for (const x of brouillon.a) if (retires.has(x.de)) retires.add(x.id);
+  brouillon.a = brouillon.a.filter(x => !retires.has(x.id));
+  for (const x of retires) delete brouillon.m[x];
+  enregistrer(); actualiser();
+}
+
+// Tant qu'une fiche est ouverte, seul le brouillon change ; quand on la quitte, un commit est créé
+let ouverte = null;
+function quitterFiche() {
+  if (!ouverte) return;
+  const { id, etat } = ouverte;
+  ouverte = null;
+  if (JSON.stringify([brouillon.a, brouillon.m]) !== etat) enregistrerFiche(P[id] ? "Fiche de " + nomComplet(P[id]) : "Personne retirée");
+}
+function panneau(titre, classe, ...contenu) {
+  quitterFiche();
+  const fermer = bouton("×", clore); fermer.id = "fermer"; fermer.setAttribute("aria-label", "Fermer");
+  $("fiche").replaceChildren(el("div", { className: "bandeau " + classe }, fermer, el("h2", { textContent: titre })), el("div", { className: "corps" }, ...contenu.filter(Boolean)));
+  $("fiche").hidden = false; $("fiche").scrollTop = 0; $("fiche").focus({ preventScroll: true });
+}
+
+function editer(id) {
+  const p = P[id], ajoute = brouillon.a.find(x => x.id === id), couleur = p.branche ? "b-" + p.branche : "neutre";
+  const champ = c => {
+    const i = c === "ajout" ? el("textarea", { rows: 4 })
+      : c === "sexe" ? el("select", {}, el("option", { value: "", textContent: "Non précisé" }), el("option", { value: "F", textContent: "Femme" }), el("option", { value: "M", textContent: "Homme" }))
+      : el("input", { type: c === "vivant" ? "checkbox" : "text", autocomplete: "off" });
+    i.id = "champ-" + c.replace(".", "-");
+    const v = brouillon.m[id]?.[c] ?? lireChamp(BASE.personnes[id], c);
+    if (c === "vivant") i.checked = v === "oui"; else i.value = v;
+    if (c.endsWith("date")) i.placeholder = "3 mai 1900, vers 1880…";
+    if (c === "source") i.placeholder = "Souvenir, acte, livret de famille…";
+    i.oninput = () => modifierChamp(id, c, c === "vivant" ? (i.checked ? "oui" : "") : i.value);
+    return el("label", { className: c === "vivant" ? "case" : "" }, el("span", { textContent: CHAMPS[c] }), i);
+  };
+  const f = F[familleDe[id]];
+  const proches = [["pere", "Son père", !f?.pere], ["mere", "Sa mère", !f?.mere], ["conjoint", "Un conjoint", true], ["enfant", "Un enfant", true], ["fratrie", "Un frère ou une sœur", true]];
+  panneau(ajoute ? "Nouvelle personne" : nomComplet(p), couleur,
+    ajoute && el("p", { className: "source", textContent: `${LIENS[ajoute.lien]} ${nomComplet(P[ajoute.de])}` }),
+    ...Object.keys(CHAMPS).filter(c => ajoute || c !== "sexe" && c !== "vivant").map(champ),
+    p.note && el("h3", { textContent: "Déjà dans l'arbre" }), p.note && el("p", { textContent: p.note }),
+    el("h3", { textContent: "Ajouter un proche" }),
+    el("div", { className: "ajouts" }, ...proches.filter(x => x[2]).map(([l, t]) => bouton(t, () => ajouter(l, id)))),
+    bouton("Enregistrer et fermer", clore, "fort"),
+    bouton(ajoute ? "Retirer cette personne" : "Annuler les changements de cette fiche", () => { annuler(id); ajoute ? clore() : editer(id); }, "leger"));
+  ouverte = { id, etat: JSON.stringify([brouillon.a.filter(x => x !== ajoute), ajoute ? { ...brouillon.m, [id]: null } : brouillon.m]) };
+}
+
+/* ---------- Comparer avec l'arbre officiel ---------- */
+function comparer() {
+  const n = nombre(), changements = apres ? resume() : [];
+  $("vue-comparer").hidden = !apres;
+  $("vue-comparer").textContent = n ? `Comparer (${n})` : "Comparer";
+  const colonne = (classe, texte) => el("div", { className: classe, textContent: texte });
+  $("comparer").replaceChildren(el("div", { className: "meld" },
+    changements.length ? el("div", { className: "rang tetes" }, el("strong", { textContent: "Arbre officiel" }), el("strong", { textContent: relecture ? "Proposition" : "Ma version" })) : el("p", { className: "vide", textContent: "Aucune différence avec l'arbre officiel pour l'instant." }),
+    ...changements.map(c => el("section", {},
+      el("h2", {}, c.nom + " ", c.ajout && el("small", { textContent: c.ajout })),
+      ...(c.lignes.length ? c.lignes : [{ titre: "Fiche", avant: "", apres: "à compléter" }]).map(l => el("div", { className: "rang" },
+        colonne("avant", ""), colonne("apres", ""))).map((rang, i) => {
+          const l = c.lignes[i] || { titre: "Fiche", avant: "", apres: "à compléter" };
+          rang.children[0].append(el("span", { className: "source", textContent: l.titre }), el("p", { textContent: l.avant || (c.ajout ? "N'existe pas" : "Vide") }));
+          rang.children[1].append(el("span", { className: "source", textContent: l.titre }), el("p", { textContent: l.apres }));
+          if (!relecture && l.champ && !c.ajout) {
+            const b = bouton("Rétablir", () => { modifierChamp(c.id, l.champ, l.avant); enregistrerFiche("Retour à l'arbre officiel : " + c.nom); });
+            b.setAttribute("aria-label", `Rétablir : ${l.titre}`);
+            rang.children[1].append(b);
+          }
+          return rang;
+        }),
+      el("div", { className: "ajouts" }, bouton("Voir dans l'arbre", () => { montrer("arbre"); aller(c.id); }),
+        !relecture && c.ajout ? bouton("Retirer cette personne", () => { annuler(c.id); enregistrerFiche("Personne retirée : " + c.nom); }) : "")))));
+}
+
+/* ---------- Demander la validation ---------- */
+function validation() {
+  if (!nombre()) return panneau("Rien à valider pour l'instant", "neutre", el("p", { textContent: "Touchez une personne de l'arbre pour compléter sa fiche ou lui ajouter un proche." }));
+  const champ = (id, titre, props = {}, type = "input") => el("label", {}, el("span", { textContent: titre }), el(type, { id: "moi-" + id, name: id, required: true, value: compte?.[id] || "", ...props }));
+  const etat = el("p", { className: "alerte" }); etat.setAttribute("role", "status");
+  const envoi = el("button", { className: "fort", textContent: "Demander la validation", disabled: !RELAIS });
+  if (!RELAIS) etat.textContent = "Aperçu : l'envoi sera actif après la mise en service.";
+  const f = el("form", {},
+    champ("prenom", "Prénom", { type: "text", autocomplete: "given-name", maxLength: 80 }),
+    champ("nom", "Nom", { type: "text", autocomplete: "family-name", maxLength: 80 }),
+    champ("courriel", "Adresse mail", { type: "email", autocomplete: "email", maxLength: 200 }),
+    champ("parente", "Lien avec la famille", { type: "text", placeholder: "Petite-fille de Charles Buntschu", maxLength: 300 }),
+    champ("message", "Message (facultatif)", { required: false, rows: 3, value: "", maxLength: 2000 }, "textarea"),
+    el("label", { className: "case" }, el("span", { textContent: "J'accepte que ces informations soient conservées pour suivre ma contribution. Elles ne seront pas publiées." }), el("input", { type: "checkbox", required: true })),
+    envoi, etat);
+  f.onsubmit = async ev => {
+    ev.preventDefault();
+    const d = Object.fromEntries(new FormData(f));
+    envoi.disabled = true; etat.textContent = "Envoi…";
+    try {
+      await demanderValidation({ ...d, accord: true });
+      barre();
+      panneau("Merci " + d.prenom, "neutre", el("p", { textContent: "Votre contribution est envoyée. Elle apparaîtra dans l'arbre de la famille après validation." }),
+        el("p", { textContent: "Vous pouvez continuer à la compléter en attendant." }), ...autreAppareil());
+    } catch (e) { etat.textContent = e.statut === undefined ? "Connexion impossible. Réessayez dans un instant." : e.message; envoi.disabled = false; }
+  };
+  const n = nombre();
+  panneau("Demander la validation", "neutre", el("p", { textContent: `${n > 1 ? n + " fiches ont" : "Une fiche a"} changé. Dites-nous qui vous êtes : votre contribution sera relue avant d'entrer dans l'arbre.` }), f);
+}
+function autreAppareil() {
+  if (!lien) return [el("p", { textContent: "Votre travail est gardé sur cet appareil." })];
+  const adresse = SITE + "#lien-" + lien, copie = bouton("Copier mon lien", () => navigator.clipboard.writeText(adresse).then(() => copie.textContent = "Lien copié", () => copie.textContent = "Copiez-le ci-dessous"));
+  return [el("h3", { textContent: "Continuer plus tard ou ailleurs" }),
+    el("p", { textContent: "Votre travail vous attend sur cet appareil. Pour le retrouver sur un autre, gardez votre lien personnel et ne le transmettez à personne." }),
+    el("div", { className: "ajouts" }, copie, el("a", { className: "bouton", textContent: "Me l'envoyer par mail", href: `mailto:${encodeURIComponent(compte?.courriel || "")}?subject=${encodeURIComponent("Mon lien pour l'arbre de la famille")}&body=${encodeURIComponent(adresse)}` })),
+    el("p", { className: "source", textContent: adresse })];
+}
+function monTravail() {
+  panneau("Mon travail", "neutre", ...autreAppareil(),
+    el("h3", { textContent: "Arrêter" }),
+    confirmer("Effacer mon travail de cet appareil", () => { deconnecter(); etatCompte = ""; modeContribution(false); }));
+}
+function confirmer(texte, action) {
+  const b = bouton(texte, () => { if (b.dataset.sur) return action(); b.dataset.sur = "oui"; b.textContent = "Confirmer : " + texte.toLowerCase(); }, "leger");
+  return b;
+}
+
+let etatCompte = "", conflit = null;
+signaler = (etat, detail) => {
+  etatCompte = { enregistre: "Enregistré", attente: "Enregistrement…", "hors-ligne": "Hors ligne : gardé sur cet appareil", refus: "Gardé sur cet appareil", conflit: "Modifié sur un autre appareil" }[etat];
+  conflit = etat === "conflit" ? detail : null;
+  if (etat === "refus") { compte = null; panneau("Lien personnel refusé", "neutre", el("p", { textContent: `${detail} Ce que vous avez fait sur cet appareil est conservé.` })); }
+  barre();
+};
+
+function barre() {
+  const n = nombre(), b = $("barre"), reprise = !apres && !relecture && n;
+  $("contribuer").hidden = apres;
+  $("contribuer").textContent = reprise ? "Reprendre ma contribution" : "Contribuer";
+  b.hidden = !apres;
+  if (!apres) return;
+  if (conflit) {
+    const choisir = ici => { const c = conflit; ouverte = null; clore(); resoudre(c, ici); conflit = null; actualiser(); };
+    return b.replaceChildren(el("div", {}, el("strong", { textContent: "Votre travail a aussi été modifié sur un autre appareil." })),
+      bouton("Garder cette version", () => choisir(true)), bouton("Prendre l'autre version", () => choisir(false), "fort"));
+  }
+  if (relecture) return b.replaceChildren(
+    el("div", {}, el("strong", { textContent: brouillon.auteur ? "Proposition de " + brouillon.auteur : "Proposition" }), el("span", { textContent: n > 1 ? `${n} fiches changées` : "1 fiche changée" })),
+    bouton("Quitter la relecture", () => { history.replaceState(null, "", location.pathname + location.search); $("fiche").hidden = true; charger(); montrer("arbre"); actualiser(); }));
+  const suite = { "en-attente": "Validation demandée. Vous pouvez encore compléter.", acceptee: "Votre contribution a été acceptée, merci !", "non-retenue": "Votre demande n'a pas été retenue. Vous pouvez la reprendre." }[compte?.statut];
+  b.replaceChildren(
+    el("div", {}, el("strong", { textContent: suite || "Vous modifiez votre copie de l'arbre" }),
+      el("span", { textContent: [n ? (n > 1 ? `${n} fiches changées` : "1 fiche changée") : "Touchez une personne pour commencer", n ? etatCompte || "Gardé sur cet appareil" : ""].filter(Boolean).join(" · ") }),
+      ...(compte?.messages || []).map(m => el("p", { textContent: "Réponse : " + m }))),
+    bouton("Quitter", () => modeContribution(false)), bouton("Mon travail", monTravail),
+    bouton(compte?.statut === "en-attente" ? "Envoyer un complément" : "Demander la validation", validation, "fort"));
+}
+
+/* ---------- Fiche ---------- */
+const marquer = id => { for (const c of document.querySelectorAll(".carte")) c.setAttribute("aria-current", c.dataset.id === id); };
+function ouvrir(id) {
+  if (apres && !relecture && !P[id].vivant) { editer(id); marquer(id); placerVue(id); return; }
+  quitterFiche();
+  const p = P[id], fiche = $("fiche"), corps = el("div", { className: "corps" });
+  const fermer = el("button", { id: "fermer", type: "button", textContent: "×", onclick: clore });
+  fermer.setAttribute("aria-label", "Fermer la fiche");
+  const bandeau = el("div", { className: "bandeau " + (p.branche ? "b-" + p.branche : "neutre") }, fermer, el("h2", { textContent: nomComplet(p) }));
+  const bloc = (titre, ...lignes) => { lignes = lignes.filter(Boolean); if (lignes.length) corps.append(el("h3", { textContent: titre }), ...lignes); };
+  const para = (t, classe = "") => t ? el("p", { textContent: t, className: classe }) : null;
+  const lieuDate = ev => [ev.date, ev.lieu].filter(Boolean).join(", ");
+
+  if (p.vivant) corps.append(para("Les informations sur les personnes vivantes ne sont pas publiées sur ce site."));
+  else {
+    if (p.usuel) bandeau.append(para(`État civil : ${p.prenom}`));
+    if (p.metier) bandeau.append(para(p.metier));
+    for (const [titre, ev] of [["Naissance", p.naissance], ["Décès", p.deces]])
+      if (ev) bloc(titre, para(lieuDate(ev)), para(ev.note), para(ev.source && "Source : " + ev.source, "source"));
+    bloc("Résidence", para(p.residence));
+  }
+  for (const u of unions[id] || []) if (F[u].mariage) bloc("Mariage", para(lieuDate(F[u].mariage)));
+  if (!p.vivant) bloc("Notes", para(p.note));
+  bloc("Souvenir ou remarque proposé", para(p.ajout), para(p.ajout && p.source && "Source : " + p.source, "source"));
+  if (p.dit_vivant) bloc("Personne vivante", para("Ses informations ne seront pas publiées."));
+
+  const liens = (titre, ids) => ids.length && bloc(titre, el("ul", {}, ...ids.map(x =>
+    el("li", {}, P[x].vivant ? "Personne vivante" : el("button", { type: "button", textContent: nomComplet(P[x]), onclick: () => aller(x) })))));
+  liens("Parents", parents(id));
+  liens(conjoints(id).length > 1 ? "Conjoints" : "Conjoint", conjoints(id));
+  liens("Enfants", enfants(id).sort(parNaissance));
+  liens("Frères et sœurs", fratrie(id).sort(parNaissance));
+  if (p.sosa) corps.append(el("h3", { textContent: "Numéro Sosa" }), para(String(p.sosa)));
+
+  fiche.replaceChildren(bandeau, corps);
+  fiche.hidden = false; fiche.scrollTop = 0; fiche.focus({ preventScroll: true });
+  marquer(id);
+  placerVue(id);
+}
+function placerVue(id) {
+  if (!$("arbre").hidden && pos[id]) {
+    centrer(id);
+    // Sur téléphone, la fiche couvre le bas : remonter la carte dans la partie visible
+    if (matchMedia("(max-width:800px)").matches) defile.scrollTop = Y(id) * z - 24;
+  }
+}
+function clore() {
+  quitterFiche();
+  const actif = document.querySelector("section:not([hidden]) .carte[aria-current=true]");
+  $("fiche").hidden = true;
+  for (const c of document.querySelectorAll(".carte")) c.removeAttribute("aria-current");
+  if (!relecture) history.replaceState(null, "", location.pathname + location.search);
+  actif?.focus({ preventScroll: true });
+}
+addEventListener("keydown", ev => { if (ev.key === "Escape" && !$("fiche").hidden) clore(); });
+const suivreLien = () => {
+  if (location.hash.startsWith("#brouillon-")) { charger(); $("fiche").hidden = true; actualiser(); montrer("comparer"); return; }
+  const id = location.hash.slice(1); if (Object.hasOwn(P, id)) ouvrir(id);
+};
+addEventListener("hashchange", suivreLien);
+
+charger();
+actualiser();
+zoomer(innerWidth > 800 ? Math.max(.6, Math.min(1, defile.clientWidth / large)) : .85);
+centrer(racine);
+if (innerWidth <= 800) defile.scrollLeft = 0;
+if (relecture) montrer("comparer"); else suivreLien();
+connecter().then(change => { if (change) { $("fiche").hidden = true; ouverte = null; actualiser(); } });
+}

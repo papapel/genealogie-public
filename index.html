@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Familles Vialletelle et Buntschu</title>
-<meta name="claude:search" content="Arbre généalogique interactif de la famille Vialletelle et Buntschu. On fait défiler sept générations, on touche une personne pour ouvrir sa fiche, on isole une branche par couleur ou on affiche les personnes par nom de famille.">
+<meta name="claude:search" content="Arbre généalogique interactif de la famille Vialletelle et Buntschu. On fait défiler sept générations et on ouvre la fiche d'une personne. Le mode contribution laisse modifier sa copie de l'arbre, la comparer à l'arbre officiel et demander sa validation.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -15,11 +15,14 @@
     <div class="vues" role="group" aria-label="Affichage">
       <button id="vue-arbre" aria-pressed="true">Arbre</button>
       <button id="vue-familles" aria-pressed="false">Par famille</button>
+      <button id="vue-comparer" aria-pressed="false" hidden>Comparer</button>
     </div>
     <input id="recherche" type="search" placeholder="Nom, lieu, année" aria-label="Rechercher une personne" autocomplete="off">
+    <button id="contribuer">Contribuer</button>
   </div>
   <div id="branches" role="group" aria-label="Isoler une branche"></div>
 </header>
+<div id="barre" role="region" aria-label="Ma contribution" hidden></div>
 <main>
   <section id="arbre" aria-label="Arbre généalogique">
     <div id="defile" tabindex="0"><div id="taille"><div id="toile"></div></div></div>
@@ -30,9 +33,11 @@
     </div>
   </section>
   <section id="familles" aria-label="Personnes par famille" hidden></section>
+  <section id="comparer" aria-label="Comparer avec l'arbre officiel" hidden></section>
   <aside id="fiche" aria-label="Fiche de la personne" tabindex="-1" hidden></aside>
 </main>
 <script src="donnees.js"></script>
-<script src="app.js"></script>
+<script src="modele.js"></script>
+<script src="rendu.js"></script>
 </body>
 </html>
