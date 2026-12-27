@@ -5,7 +5,7 @@ let P, F; // l'arbre affiché : BASE, plus le brouillon éventuel
 /* ---------- Brouillon : a = personnes ajoutées, m = champs modifiés ---------- */
 const SITE = "https://papapel.github.io/genealogie-public/";
 const CLE = "arbre-brouillon", CLE_LIEN = "arbre-lien", CLE_MODE = "arbre-mode";
-const RELAIS = ""; // adresse du relais une fois déployé ; vide : le brouillon reste dans le navigateur
+const RELAIS = "https://relais-genealogie.papapel.workers.dev"; // vide : le brouillon reste dans le navigateur
 const CHAMPS = {
   prenom: "Prénom", nom: "Nom de famille", sexe: "Sexe", vivant: "Personne vivante",
   "naissance.date": "Date de naissance", "naissance.lieu": "Lieu de naissance",
