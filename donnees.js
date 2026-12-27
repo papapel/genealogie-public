@@ -6,7 +6,7 @@ window.ARBRE = {
    "vivant": true
   },
   "I2": {
-   "prenom": "Joseph Gilbert",
+   "prenom": "Joseph Gilbert dit \"Chouchou\"",
    "nom": "VIALLETELLE",
    "sexe": "M",
    "naissance": {
