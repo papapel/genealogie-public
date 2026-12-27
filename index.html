@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Familles Vialletelle et Buntschu</title>
+<meta name="claude:search" content="Arbre généalogique interactif de la famille Vialletelle et Buntschu. On fait défiler sept générations, on touche une personne pour ouvrir sa fiche, on isole une branche par couleur ou on affiche les personnes par nom de famille.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Familles Vialletelle et Buntschu</h1>
+  <div class="outils">
+    <div class="vues" role="group" aria-label="Affichage">
+      <button id="vue-arbre" aria-pressed="true">Arbre</button>
+      <button id="vue-familles" aria-pressed="false">Par famille</button>
+    </div>
+    <input id="recherche" type="search" placeholder="Nom, lieu, année" aria-label="Rechercher une personne" autocomplete="off">
+  </div>
+  <div id="branches" role="group" aria-label="Isoler une branche"></div>
+</header>
+<main>
+  <section id="arbre" aria-label="Arbre généalogique">
+    <div id="defile" tabindex="0"><div id="taille"><div id="toile"></div></div></div>
+    <div id="zoom" role="group" aria-label="Zoom">
+      <button id="moins" aria-label="Réduire">−</button>
+      <button id="ajuster">Ajuster</button>
+      <button id="plus" aria-label="Agrandir">+</button>
+    </div>
+  </section>
+  <section id="familles" aria-label="Personnes par famille" hidden></section>
+  <aside id="fiche" aria-label="Fiche de la personne" tabindex="-1" hidden></aside>
+</main>
+<script src="donnees.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
