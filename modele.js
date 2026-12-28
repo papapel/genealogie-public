@@ -2,7 +2,7 @@
 const BASE = window.ARBRE, racine = BASE.racine;
 let P, F; // l'arbre affiché : BASE, plus le brouillon éventuel
 
-/* ---------- Brouillon : a = personnes ajoutées, m = champs modifiés, p = photos ajoutées ---------- */
+/* ---------- Brouillon : a = personnes ajoutées, m = champs modifiés, p = photos ajoutées, u = mariages, par couple « I2+I3 » ---------- */
 const SITE = "https://papapel.github.io/genealogie-public/";
 const CLE = "arbre-brouillon", CLE_LIEN = "arbre-lien", CLE_MODE = "arbre-mode";
 const RELAIS = "https://relais-genealogie.papapel.workers.dev"; // vide : le brouillon reste dans le navigateur
@@ -15,7 +15,7 @@ const CHAMPS = {
 const DEPARTEMENTS = {"01":"Ain","02":"Aisne","03":"Allier","04":"Alpes-de-Haute-Provence","05":"Hautes-Alpes","06":"Alpes-Maritimes","07":"Ardèche","08":"Ardennes","09":"Ariège","10":"Aube","11":"Aude","12":"Aveyron","13":"Bouches-du-Rhône","14":"Calvados","15":"Cantal","16":"Charente","17":"Charente-Maritime","18":"Cher","19":"Corrèze","21":"Côte-d'Or","22":"Côtes-d'Armor","23":"Creuse","24":"Dordogne","25":"Doubs","26":"Drôme","27":"Eure","28":"Eure-et-Loir","29":"Finistère","2A":"Corse-du-Sud","2B":"Haute-Corse","30":"Gard","31":"Haute-Garonne","32":"Gers","33":"Gironde","34":"Hérault","35":"Ille-et-Vilaine","36":"Indre","37":"Indre-et-Loire","38":"Isère","39":"Jura","40":"Landes","41":"Loir-et-Cher","42":"Loire","43":"Haute-Loire","44":"Loire-Atlantique","45":"Loiret","46":"Lot","47":"Lot-et-Garonne","48":"Lozère","49":"Maine-et-Loire","50":"Manche","51":"Marne","52":"Haute-Marne","53":"Mayenne","54":"Meurthe-et-Moselle","55":"Meuse","56":"Morbihan","57":"Moselle","58":"Nièvre","59":"Nord","60":"Oise","61":"Orne","62":"Pas-de-Calais","63":"Puy-de-Dôme","64":"Pyrénées-Atlantiques","65":"Hautes-Pyrénées","66":"Pyrénées-Orientales","67":"Bas-Rhin","68":"Haut-Rhin","69":"Rhône","70":"Haute-Saône","71":"Saône-et-Loire","72":"Sarthe","73":"Savoie","74":"Haute-Savoie","75":"Paris","76":"Seine-Maritime","77":"Seine-et-Marne","78":"Yvelines","79":"Deux-Sèvres","80":"Somme","81":"Tarn","82":"Tarn-et-Garonne","83":"Var","84":"Vaucluse","85":"Vendée","86":"Vienne","87":"Haute-Vienne","88":"Vosges","89":"Yonne","90":"Territoire de Belfort","91":"Essonne","92":"Hauts-de-Seine","93":"Seine-Saint-Denis","94":"Val-de-Marne","95":"Val-d'Oise","971":"Guadeloupe","972":"Martinique","973":"Guyane","974":"La Réunion","976":"Mayotte"};
 // Un lieu précis nomme son département ou son pays : « Vichy, Allier », « Vichy (03) », « Fribourg, Suisse »
 const lieuPrecis = l => !l || /^Paris\b/i.test(l) || /[^,]+,\s*\S+|\(\w+\)/.test(l);
-const lieuxAPreciser = () => Object.entries(brouillon.m).flatMap(([id, m]) => ["naissance.lieu", "deces.lieu"].filter(c => m[c] && !lieuPrecis(m[c])).map(c => ({ id, lieu: m[c] })));
+const lieuxAPreciser = () => [...Object.entries(brouillon.u).filter(([, m]) => !lieuPrecis(m.lieu)).map(([k, m]) => ({ id: k.split("+")[0], lieu: m.lieu })), ...Object.entries(brouillon.m).flatMap(([id, m]) => ["naissance.lieu", "deces.lieu"].filter(c => m[c] && !lieuPrecis(m[c])).map(c => ({ id, lieu: m[c] })))];
 const connues = new Map(); // recherches déjà faites
 async function communes(debut) {
   const nom = debut.split(/[,(]/)[0].trim();
@@ -29,7 +29,7 @@ async function communes(debut) {
 }
 const PHOTOS_MAX = 30; // par contribution
 const LIENS = { pere: "père de", mere: "mère de", conjoint: "conjoint de", enfant: "enfant de", fratrie: "frère ou sœur de" };
-const neuf = () => ({ a: [], m: {}, p: [], auteur: "" });
+const neuf = () => ({ a: [], m: {}, p: [], u: {}, auteur: "" });
 const lireChamp = (p, c) => { const [x, y] = c.split("."); return (y ? p?.[x]?.[y] : p?.[x]) || ""; };
 
 // Un brouillon peut venir d'un lien reçu : ne garder que ce qui a la forme attendue
@@ -48,9 +48,19 @@ function verifier(o) {
   for (const x of Array.isArray(o?.p) ? o.p.slice(0, PHOTOS_MAX) : [])
     if (/^[0-9a-f]{32}$/.test(x?.id) && connus.has(x.de) && !b.p.some(y => y.id === x.id))
       b.p.push({ id: x.id, de: x.de, legende: String(x.legende ?? "").slice(0, 500), date: String(x.date ?? "").slice(0, 100), principale: x.principale === true, publiable: x.publiable === true });
+  for (const [k, champs] of Object.entries(o?.u || {}).slice(0, 200)) {
+    const [x, y, ...reste] = k.split("+");
+    if (reste.length || x === y || !connus.has(x) || !connus.has(y) || k !== cleCouple(x, y)) continue;
+    const propres = Object.entries(champs || {}).filter(([c, v]) => Object.hasOwn(CHAMPS_MARIAGE, c) && typeof v === "string").map(([c, v]) => [c, v.slice(0, 1000)]);
+    if (propres.length) b.u[k] = Object.fromEntries(propres);
+  }
   return b;
 }
-const touches = () => [...new Set([...brouillon.a.map(x => x.id), ...Object.keys(brouillon.m), ...brouillon.p.map(x => x.de)])];
+const touches = () => [...new Set([...brouillon.a.map(x => x.id), ...Object.keys(brouillon.m), ...brouillon.p.map(x => x.de), ...Object.keys(brouillon.u).map(k => k.split("+")[0])])];
+const cleCouple = (a, b) => [a, b].sort().join("+");
+const familleDuCouple = (familles, k) => { const [a, b] = k.split("+"); return Object.values(familles).find(f => f.pere === a && f.mere === b || f.pere === b && f.mere === a); };
+const CHAMPS_MARIAGE = { date: "Date du mariage", lieu: "Lieu du mariage", source: "Source du mariage" };
+const mariageOfficiel = (k, c) => familleDuCouple(BASE.familles, k)?.mariage?.[c] || "";
 const encoder = b => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(b)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const decoder = t => verifier(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0)))));
 
@@ -253,6 +263,15 @@ function appliquer() {
     }
     for (const x of ["naissance", "deces"]) if (p[x] && !p[x].date && !p[x].lieu) delete p[x];
   }
+  for (const [k, champs] of Object.entries(brouillon.u)) {
+    const f = familleDuCouple(F, k);
+    if (!f) continue;
+    const m = f.mariage = { ...f.mariage, ...champs };
+    if (champs.date !== undefined) { m.annee = +(m.date.match(/\b(1[4-9]|20)\d\d\b/)?.[0] || 0) || undefined; if (champs.source === undefined) delete m.source; }
+    m.verifie = !!m.date && /\bactes?\b|état civil|livret de famille|registre/i.test(m.source || "");
+    if (!m.date && !m.lieu) delete f.mariage;
+    for (const id of k.split("+")) P[id].etat ||= "modifié";
+  }
   for (const { de, ...x } of brouillon.p) {
     const p = P[de];
     p.etat ||= "modifié"; p.photos ||= [];
@@ -297,6 +316,11 @@ function incoherences(id) {
   const p = P[id], n = p.naissance?.annee, d = p.deces?.annee, r = [], ne = P[id].sexe === "F" ? "née" : "né";
   if (n && d && d < n) r.push(`Le décès (${d}) est avant la naissance (${n}).`);
   else if (n && d && d - n > 110) r.push(`Cela ferait une vie de ${d - n} ans.`);
+  for (const u of unions[id] || []) {
+    const m = F[u].mariage?.annee;
+    if (m && n && m - n < 13) r.push(m < n ? `Le mariage (${m}) est avant la naissance (${n}).` : `Se serait marié${accorde(p, "", "e")} à ${m - n} ans.`);
+    if (m && d && m > d) r.push(`Le mariage (${m}) est après le décès (${d}).`);
+  }
   for (const e of enfants(id)) {
     const x = P[e].naissance?.annee, age = x - n;
     if (!x) continue;
@@ -375,9 +399,10 @@ function resume() {
     const x = brouillon.a.find(y => y.id === id);
     return { id, nom: nomDe(id), ajout: x && `${LIENS[x.lien]} ${nomDe(x.de)}`,
       photos: brouillon.p.filter(y => y.de === id),
-      lignes: Object.entries(brouillon.m[id] || {}).map(([c, v]) => {
+      lignes: [...Object.entries(brouillon.m[id] || {}).map(([c, v]) => {
         const avant = lireChamp(BASE.personnes[id], c), lisible = c === "sexe" ? (v === "F" ? "femme" : "homme") : v || "(effacé)";
         return { champ: c, titre: CHAMPS[c].replace(" ?", ""), avant, apres: lisible };
-      }) };
+      }), ...Object.entries(brouillon.u).filter(([k]) => k.split("+")[0] === id).flatMap(([k, champs]) => Object.entries(champs).map(([c, v]) =>
+        ({ champ: `u:${k}:${c}`, titre: `${CHAMPS_MARIAGE[c]} avec ${nomDe(k.split("+")[1])}`, avant: mariageOfficiel(k, c), apres: v || "(effacé)" })))] };
   });
 }

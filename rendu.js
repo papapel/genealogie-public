@@ -268,10 +268,12 @@ function sectionManques(ids, dates) {
     .sort((a, b) => (P[a[0]].sosa ? Math.floor(Math.log2(P[a[0]].sosa)) : 2) - (P[b[0]].sosa ? Math.floor(Math.log2(P[b[0]].sosa)) : 2) || b[1].length - a[1].length);
   const ligne = ([i, m]) => el("li", {}, el("div", {}, el("strong", { textContent: nomComplet(P[i]) }), el("span", { className: "source", textContent: "Il manque : " + m.map(c => CE[c]).join(", ") })),
     el("div", { className: "ajouts" }, bouton("Voir la fiche", () => { montrer("arbre"); aller(i); }), compte && taches && !i.startsWith("N") && bouton("En faire une tâche", () => { tacheSur = i; volet = "taches"; montrer("taches"); chargerTaches(); })));
+  const couples = Object.values(F).filter(f => f.pere && f.mere && ids.includes(f.pere) && ids.includes(f.mere));
   const douteuses = ids.filter(i => incoherences(i).length);
   const verifiees = dates.filter(e => e.verifie).length;
   return [el("h3", { textContent: "Ce qu'il reste à trouver" }),
     el("div", { className: "barres" }, ...Object.entries({ "Dates de naissance": "naissance.date", "Lieux de naissance": "naissance.lieu", "Dates de décès": "deces.date", "Lieux de décès": "deces.lieu" }).map(([t, c]) => { const n = ids.filter(i => lireChamp(P[i], c)).length; return jauge(t, n, ids.length, `${n} sur ${ids.length}`); }),
+      ...(couples.length ? [jauge("Dates de mariage", couples.filter(f => f.mariage?.date).length, couples.length, `${couples.filter(f => f.mariage?.date).length} sur ${couples.length}`)] : []),
       jauge("Dates vérifiées", verifiees, dates.length || 1, `${verifiees} sur ${dates.length}`)),
     ...(douteuses.length ? [el("h4", { textContent: "Dates à vérifier" }), el("ul", { className: "manques" }, ...douteuses.map(i => el("li", {}, el("div", {}, el("strong", { textContent: nomComplet(P[i]) }), ...incoherences(i).map(t => el("span", { className: "source", textContent: t }))),
       el("div", { className: "ajouts" }, bouton("Voir la fiche", () => { montrer("arbre"); aller(i); }))))), el("h4", { textContent: "Fiches à compléter" })] : []),
@@ -419,7 +421,7 @@ function actualiser() {
   cadre = null; if (vueActive === "stats") statistiques();
 }
 const nombre = () => touches().length;
-const empreinteDe = () => JSON.stringify([brouillon.a, brouillon.m, brouillon.p]);
+const empreinteDe = () => JSON.stringify([brouillon.a, brouillon.m, brouillon.p, brouillon.u]);
 const bouton = (t, onclick, className = "") => el("button", { type: "button", textContent: t, onclick, className });
 
 function titrer() {
@@ -457,6 +459,13 @@ function modeContribution(oui) {
 $("contribuer").onclick = () => modeContribution(true);
 
 function modifierChamp(id, c, v) {
+  if (c.startsWith("u:")) { // mariage : « u:I2+I3:date »
+    const [, k, x] = c.split(":"), m = brouillon.u[k] ||= {};
+    if (v.trim() === mariageOfficiel(k, x)) delete m[x]; else m[x] = v.trim();
+    if (!Object.keys(m).length) delete brouillon.u[k];
+    enregistrer(); actualiser(); marquer(id);
+    return;
+  }
   const avant = lireChamp(BASE.personnes[id], c), m = brouillon.m[id] ||= {};
   if (v.trim() === avant) delete m[c]; else m[c] = v.trim();
   if (!Object.keys(m).length) delete brouillon.m[id];
@@ -478,6 +487,7 @@ function annuler(id) {
   brouillon.a = brouillon.a.filter(x => !retires.has(x.id));
   for (const x of retires) delete brouillon.m[x];
   brouillon.p = brouillon.p.filter(x => !retires.has(x.de));
+  for (const k of Object.keys(brouillon.u)) if (k.split("+").some(x => retires.has(x))) delete brouillon.u[k];
   enregistrer(); actualiser();
 }
 
@@ -498,7 +508,7 @@ function panneau(titre, classe, ...contenu) {
 }
 
 // Un lieu se choisit dans la liste des communes, pour que le département soit toujours là
-function champLieu(c, i) {
+function champLieu(c, i, titre = CHAMPS[c]) {
   const liste = el("datalist", { id: i.id + "-liste" }), aide = el("p", { className: "source aide" }), modifier = i.oninput;
   i.setAttribute("list", liste.id); i.placeholder = "Commune, département ou pays";
   const conseiller = () => { aide.textContent = lieuPrecis(i.value.trim()) ? "" : "Précisez le département ou le pays : plusieurs communes portent parfois le même nom."; };
@@ -512,7 +522,19 @@ function champLieu(c, i) {
     }, 300);
   };
   conseiller();
-  return el("div", {}, el("label", {}, el("span", { textContent: CHAMPS[c] }), i), liste, aide);
+  return el("div", {}, el("label", {}, el("span", { textContent: titre }), i), liste, aide);
+}
+// Un bloc par couple ; le mariage d'une personne vivante n'est pas demandé
+function mariages(id, controler) {
+  return conjoints(id).filter((x, i, l) => !P[x].vivant && l.indexOf(x) === i).flatMap((x, n) => {
+    const k = cleCouple(id, x);
+    return [el("h3", { textContent: "Mariage avec " + nomComplet(P[x]) }), ...Object.entries(CHAMPS_MARIAGE).map(([c, titre]) => {
+      const i = el("input", { type: "text", autocomplete: "off", id: `champ-mariage${n || ""}-${c}`, value: brouillon.u[k]?.[c] ?? mariageOfficiel(k, c) });
+      i.placeholder = { date: "16 mai 1929, vers 1920…", source: "Acte de mariage, livret de famille…" }[c] || "";
+      i.oninput = () => { modifierChamp(id, `u:${k}:${c}`, i.value); controler(); };
+      return c === "lieu" ? champLieu(c, i, titre) : el("label", {}, el("span", { textContent: titre }), i);
+    })];
+  });
 }
 
 function editer(id) {
@@ -536,8 +558,9 @@ function editer(id) {
   const f = F[familleDe[id]];
   const proches = [["pere", "Son père", !f?.pere], ["mere", "Sa mère", !f?.mere], ["conjoint", "Un conjoint", true], ["enfant", "Un enfant", true], ["fratrie", "Un frère ou une sœur", true]];
   panneau(ajoute ? "Nouvelle personne" : nomComplet(p), couleur,
-    ajoute && el("p", { className: "source", textContent: `${LIENS[ajoute.lien]} ${nomComplet(P[ajoute.de])}` }),
+    ajoute && el("p", { className: "source", textContent: `${LIENS[ajoute.lien]} ${nomComplet(P[ajoute.de])}. Indiquez au moins une date, même « vers 1900 » : sans date, la personne est masquée sur le site, car elle pourrait être vivante.` }),
     ...Object.keys(CHAMPS).filter(c => ajoute || c !== "sexe" && c !== "vivant").map(champ),
+    ...mariages(id, controler),
     ...verifierInsee(id),
     ...photosEditables(id),
     p.note && el("h3", { textContent: "Déjà dans l'arbre" }), p.note && el("p", { textContent: p.note }),
@@ -929,7 +952,10 @@ function ouvrir(id) {
       if (ev) bloc(titre, para(lieuDate(ev)), ev.verifie && el("p", { className: "verifie", textContent: "✓ Vérifié" }), para(ev.note), para(ev.source && "Source : " + ev.source, "source"));
     bloc("Résidence", para(p.residence));
   }
-  for (const u of unions[id] || []) if (F[u].mariage) bloc("Mariage", para(lieuDate(F[u].mariage)));
+  for (const u of unions[id] || []) if (F[u].mariage) {
+    const m = F[u].mariage;
+    bloc("Mariage", para(lieuDate(m)), m.verifie && el("p", { className: "verifie", textContent: "✓ Vérifié" }), para(m.source && "Source : " + m.source, "source"));
+  }
   if (!p.vivant) bloc("Notes", para(p.note));
   const autres = (p.photos || []).filter(x => !x.principale);
   if (autres.length) bloc("Photos", galerie(autres));
