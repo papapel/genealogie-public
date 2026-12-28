@@ -286,6 +286,76 @@ const conjoints = id => (unions[id] || []).flatMap(u => [F[u].pere, F[u].mere]).
 const enfants = id => (unions[id] || []).flatMap(u => F[u].enfants || []);
 const parNaissance = (a, b) => (P[a].naissance?.annee || 9999) - (P[b].naissance?.annee || 9999);
 
+/* ---------- Dates impossibles ou très improbables ---------- */
+function incoherences(id) {
+  const p = P[id], n = p.naissance?.annee, d = p.deces?.annee, r = [], ne = P[id].sexe === "F" ? "née" : "né";
+  if (n && d && d < n) r.push(`Le décès (${d}) est avant la naissance (${n}).`);
+  else if (n && d && d - n > 110) r.push(`Cela ferait une vie de ${d - n} ans.`);
+  for (const e of enfants(id)) {
+    const x = P[e].naissance?.annee, age = x - n;
+    if (!x) continue;
+    if (n && (age < 13 || age > (p.sexe === "F" ? 55 : 80))) r.push(age < 0 ? `${ne} en ${n}, après son enfant ${nomComplet(P[e])} (${x}).`.replace(/^n/, "N") : `Aurait eu ${nomComplet(P[e])} à ${age} ans.`);
+    if (d && x > d + (p.sexe === "F" ? 0 : 1)) r.push(`${nomComplet(P[e])} serait né(e) en ${x}, après ce décès (${d}).`);
+  }
+  for (const a of parents(id)) {
+    const x = P[a].naissance?.annee;
+    if (n && x && n - x < 13) r.push(n < x ? `${nomComplet(P[a])}, son parent, est né(e) plus tard, en ${x}.` : `${nomComplet(P[a])}, son parent, n'aurait eu que ${n - x} ans.`);
+  }
+  return r;
+}
+
+/* ---------- Le lien entre deux personnes ---------- */
+// Ancêtres (et la personne elle-même) avec leur distance et le chemin qui y mène
+function lignee(id) {
+  const m = new Map([[id, [id]]]);
+  for (const [x, chemin] of m) for (const p of parents(x)) if (!m.has(p)) m.set(p, [...chemin, p]);
+  return m;
+}
+const accorde = (p, h, f) => p.sexe === "F" ? f : h;
+const arriere = (n, mot) => "arrière-".repeat(Math.max(0, n)) + mot;
+// Comment appeler b par rapport à a : da et db sont les distances à l'ancêtre commun
+function nommer(b, da, db, demi) {
+  const g = (h, f) => accorde(b, h, f);
+  if (da === 0) return db === 1 ? g("le fils", "la fille") : (db > 2 ? "l'" : g("le ", "la ")) + arriere(db - 2, g("petit-fils", "petite-fille"));
+  if (db === 0) return da === 1 ? g("le père", "la mère") : (da > 2 ? "l'" : g("le ", "la ")) + arriere(da - 2, g("grand-père", "grand-mère"));
+  if (da === 1 && db === 1) return demi ? g("le demi-frère", "la demi-sœur") : g("le frère", "la sœur");
+  if (da === 1) return db === 2 ? g("le neveu", "la nièce") : (db > 3 ? "l'" : g("le ", "la ")) + arriere(db - 3, g("petit-neveu", "petite-nièce"));
+  if (db === 1) return da === 2 ? g("l'oncle", "la tante") : (da > 3 ? "l'" : g("le ", "la ")) + arriere(da - 3, g("grand-oncle", "grand-tante"));
+  if (da === db) return da === 2 ? g("le cousin germain", "la cousine germaine") : da === 3 ? g("le cousin issu de germain", "la cousine issue de germain") : `${g("un cousin", "une cousine")} éloigné${g("", "e")} (ancêtre commun à ${da} générations)`;
+  return "";
+}
+function lienEntre(a, b) {
+  const la = lignee(a), lb = lignee(b);
+  let mieux = Infinity, communs = [];
+  for (const [x, c] of la) if (lb.has(x)) {
+    const d = c.length + lb.get(x).length;
+    if (d < mieux) { mieux = d; communs = [x]; } else if (d === mieux) communs.push(x);
+  }
+  const de = p => /^[AEIOUYÉÈÊH]/i.test(nomComplet(P[p])) ? "d'" + nomComplet(P[p]) : "de " + nomComplet(P[p]);
+  if (communs.length) {
+    const ca = la.get(communs[0]), cb = lb.get(communs[0]), da = ca.length - 1, db = cb.length - 1;
+    const demi = da === 1 && db === 1 && communs.length === 1 && parents(a).length === 2 && parents(b).length === 2;
+    let phrase;
+    if (da > 1 && db > 1 && da !== db) { // cousins de générations différentes : passer par le parent qui est au même rang
+      const k = Math.min(da, db);
+      phrase = da > db ? `${nomComplet(P[b])} est ${nommer(P[b], k, k)} ${de(ca[da - k])}, qui est ${nommer(P[ca[da - k]], da - k, 0)} ${de(a)}.`
+        : `${nomComplet(P[a])} est ${nommer(P[a], k, k)} ${de(cb[db - k])}, qui est ${nommer(P[cb[db - k]], db - k, 0)} ${de(b)}.`;
+    } else phrase = `${nomComplet(P[b])} est ${nommer(P[b], da, db, demi)} ${de(a)}.`;
+    return { phrase, communs: da && db ? communs : [], chemin: [...ca, ...cb.slice(0, -1).reverse()] };
+  }
+  // Sinon, le chemin le plus court en passant par les mariages
+  const vient = new Map([[a, null]]), file = [a];
+  for (const x of file) {
+    if (x === b) break;
+    for (const y of [...parents(x), ...enfants(x), ...conjoints(x)]) if (!vient.has(y)) { vient.set(y, x); file.push(y); }
+  }
+  if (!vient.has(b)) return { phrase: "Aucun lien connu dans l'arbre entre ces deux personnes.", communs: [], chemin: [] };
+  const chemin = []; for (let x = b; x; x = vient.get(x)) chemin.unshift(x);
+  return { phrase: chemin.length === 2 ? `${nomComplet(P[b])} est ${accorde(P[b], "le conjoint", "la conjointe")} ${de(a)}.` : `${nomComplet(P[a])} et ${nomComplet(P[b])} n'ont pas d'ancêtre commun connu. Leurs familles sont liées par mariage.`, communs: [], chemin };
+}
+// « fils de », « mère de »… : ce qu'est x par rapport à y, voisins dans l'arbre
+const etape = (x, y) => parents(x).includes(y) ? accorde(P[x], "fils de", "fille de") : parents(y).includes(x) ? accorde(P[x], "père de", "mère de") : accorde(P[x], "conjoint de", "conjointe de");
+
 const prenom = p => p.usuel || p.prenom || "Prénom inconnu";
 const nomComplet = p => p.vivant ? "Personne vivante" : `${prenom(p)} ${p.nom || ""}`.trim();
 

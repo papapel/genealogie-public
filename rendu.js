@@ -48,7 +48,9 @@ function agrandir(photos, x) {
 }
 
 // En relecture, l'adresse contient la proposition : ne pas l'écraser
+let premier = null; // première personne choisie, quand on cherche un lien
 const aller = id => {
+  if (premier) { const a = premier; premier = null; montrerLien(a, id); return; }
   if (!relecture && location.hash !== "#" + id) history.pushState(null, "", "#" + id);
   ouvrir(id); // tout de suite : une frappe rapide ne doit pas tomber dans la fiche précédente
 };
@@ -264,11 +266,14 @@ function sectionManques(ids, dates) {
   const liste = ids.map(i => [i, manque(i)]).filter(x => x[1].length)
     .sort((a, b) => (P[a[0]].sosa ? Math.floor(Math.log2(P[a[0]].sosa)) : 2) - (P[b[0]].sosa ? Math.floor(Math.log2(P[b[0]].sosa)) : 2) || b[1].length - a[1].length);
   const ligne = ([i, m]) => el("li", {}, el("div", {}, el("strong", { textContent: nomComplet(P[i]) }), el("span", { className: "source", textContent: "Il manque : " + m.map(c => CE[c]).join(", ") })),
-    el("div", { className: "ajouts" }, bouton("Voir la fiche", () => { montrer("arbre"); aller(i); }), compte && taches && !i.startsWith("N") && bouton("En faire une tâche", () => { tacheSur = i; montrer("taches"); chargerTaches(); })));
+    el("div", { className: "ajouts" }, bouton("Voir la fiche", () => { montrer("arbre"); aller(i); }), compte && taches && !i.startsWith("N") && bouton("En faire une tâche", () => { tacheSur = i; volet = "taches"; montrer("taches"); chargerTaches(); })));
+  const douteuses = ids.filter(i => incoherences(i).length);
   const verifiees = dates.filter(e => e.verifie).length;
   return [el("h3", { textContent: "Ce qu'il reste à trouver" }),
     el("div", { className: "barres" }, ...Object.entries({ "Dates de naissance": "naissance.date", "Lieux de naissance": "naissance.lieu", "Dates de décès": "deces.date", "Lieux de décès": "deces.lieu" }).map(([t, c]) => { const n = ids.filter(i => lireChamp(P[i], c)).length; return jauge(t, n, ids.length, `${n} sur ${ids.length}`); }),
       jauge("Dates vérifiées", verifiees, dates.length || 1, `${verifiees} sur ${dates.length}`)),
+    ...(douteuses.length ? [el("h4", { textContent: "Dates à vérifier" }), el("ul", { className: "manques" }, ...douteuses.map(i => el("li", {}, el("div", {}, el("strong", { textContent: nomComplet(P[i]) }), ...incoherences(i).map(t => el("span", { className: "source", textContent: t }))),
+      el("div", { className: "ajouts" }, bouton("Voir la fiche", () => { montrer("arbre"); aller(i); }))))), el("h4", { textContent: "Fiches à compléter" })] : []),
     liste.length ? el("ul", { className: "manques" }, ...liste.slice(0, 5).map(ligne)) : null,
     liste.length > 5 && el("details", {}, el("summary", { textContent: `Voir les ${liste.length - 5} autres fiches à compléter` }), el("ul", { className: "manques" }, ...liste.slice(5).map(ligne)))];
 }
@@ -380,9 +385,9 @@ const indexer = () => texte = Object.fromEntries(Object.entries(P).map(([id, p])
   p.prenom, p.usuel, p.nom, p.metier, p.residence, p.naissance?.lieu, p.naissance?.date, p.deces?.lieu, p.deces?.date].filter(Boolean).join(" "))]));
 function filtrer() {
   const mots = simple($("recherche").value).split(/\s+/).filter(Boolean);
-  const garde = id => (!brancheActive || P[id].branche === brancheActive) && mots.every(m => texte[id].includes(m));
+  const garde = id => chemin.length ? chemin.includes(id) : (!brancheActive || P[id].branche === brancheActive) && mots.every(m => texte[id].includes(m));
   for (const c of document.querySelectorAll("#toile .carte")) c.classList.toggle("efface", !garde(c.dataset.id));
-  for (const t of svg.children) t.classList.toggle("efface", !!mots.length || !!brancheActive && t.dataset.b !== brancheActive);
+  for (const t of svg.children) t.classList.toggle("efface", !!chemin.length || !!mots.length || !!brancheActive && t.dataset.b !== brancheActive);
   let reste = 0;
   for (const s of document.querySelectorAll("#familles section")) {
     let n = 0;
@@ -477,6 +482,7 @@ function annuler(id) {
 
 // Tant qu'une fiche est ouverte, seul le brouillon change ; quand on la quitte, un commit est créé
 let ouverte = null;
+function oublierChemin() { if (chemin.length) { chemin = []; filtrer(); } }
 function quitterFiche() {
   if (!ouverte) return;
   const { id, etat } = ouverte;
@@ -484,7 +490,7 @@ function quitterFiche() {
   if (empreinteDe() !== etat) enregistrerFiche(P[id] ? "Fiche de " + nomComplet(P[id]) : "Personne retirée");
 }
 function panneau(titre, classe, ...contenu) {
-  quitterFiche();
+  quitterFiche(); oublierChemin();
   const fermer = bouton("×", clore); fermer.id = "fermer"; fermer.setAttribute("aria-label", "Fermer");
   $("fiche").replaceChildren(el("div", { className: "bandeau " + classe }, fermer, el("h2", { textContent: titre })), el("div", { className: "corps" }, ...contenu.filter(Boolean)));
   $("fiche").hidden = false; $("fiche").scrollTop = 0; $("fiche").focus({ preventScroll: true });
@@ -509,6 +515,8 @@ function champLieu(c, i) {
 }
 
 function editer(id) {
+  const alertes = el("div", {}); alertes.setAttribute("role", "status");
+  const controler = () => alertes.replaceChildren(...encadreAlertes(id));
   const p = P[id], ajoute = brouillon.a.find(x => x.id === id), couleur = p.branche ? "b-" + p.branche : "neutre";
   const champ = c => {
     const i = c === "ajout" ? el("textarea", { rows: 4 })
@@ -520,7 +528,7 @@ function editer(id) {
     if (c.endsWith("date")) i.placeholder = "3 mai 1900, vers 1880…";
     if (c.endsWith(".source")) i.placeholder = "Acte de la mairie de…, livret de famille…";
     if (c === "source") i.placeholder = "Souvenir, acte, livret de famille…";
-    i.oninput = () => modifierChamp(id, c, c === "vivant" ? (i.checked ? "oui" : "") : i.value);
+    i.oninput = () => { modifierChamp(id, c, c === "vivant" ? (i.checked ? "oui" : "") : i.value); controler(); };
     if (c.endsWith(".lieu")) return champLieu(c, i);
     return el("label", { className: c === "vivant" ? "case" : "" }, el("span", { textContent: CHAMPS[c] }), i);
   };
@@ -534,9 +542,11 @@ function editer(id) {
     p.note && el("h3", { textContent: "Déjà dans l'arbre" }), p.note && el("p", { textContent: p.note }),
     el("h3", { textContent: "Ajouter un proche" }),
     el("div", { className: "ajouts" }, ...proches.filter(x => x[2]).map(([l, t]) => bouton(t, () => ajouter(l, id)))),
-    compte && !ajoute && bouton("Proposer une recherche sur cette personne", () => { tacheSur = id; clore(); montrer("taches"); chargerTaches(); }),
+    compte && !ajoute && bouton("Proposer une recherche sur cette personne", () => { tacheSur = id; volet = "taches"; clore(); montrer("taches"); chargerTaches(); }),
+    alertes,
     bouton("Enregistrer et fermer", clore, "fort"),
     bouton(ajoute ? "Retirer cette personne" : "Annuler les changements de cette fiche", () => { annuler(id); ajoute ? clore() : editer(id); }, "leger"));
+  controler();
   ouverte = { id, etat: ajoute && !Object.keys(brouillon.m[id] || {}).some(c => c === "prenom") ? "" : empreinteDe() };
 }
 
@@ -580,7 +590,10 @@ function verifierInsee(id) {
                   const o = ouverte; ouverte = null; editer(id); ouverte = o;
                 }));
         }));
-    } catch (e) { resultat.replaceChildren(el("p", { textContent: e.statut ? e.message : "Connexion impossible pour le moment." })); }
+    } catch (e) {
+      resultat.replaceChildren(el("p", { textContent: e.statut ? e.message : "Connexion impossible pour le moment." }),
+        el("p", {}, "Vous pouvez aussi chercher vous-même sur ", el("a", { href: "https://deces.matchid.io", target: "_blank", rel: "noopener", textContent: "matchID" }), ", puis recopier la date et le lieu ici."));
+    }
     finally { b.disabled = false; }
   };
   const b = bouton("Vérifier dans le fichier INSEE", lancer);
@@ -605,7 +618,7 @@ const lienAlbum = a => el("a", { className: "bouton", href: a.adresse, target: "
 function sectionAlbums() {
   const titre = el("input", { type: "text", id: "album-titre", maxLength: 120, placeholder: "Vacances à Albepierre" }), adresse = el("input", { type: "text", id: "album-adresse", required: true, placeholder: "https://photos.app.goo.gl/…", inputMode: "url" });
   const famille = el("select", { id: "album-famille" }, ...Object.entries(BRANCHES).map(([v, t]) => el("option", { value: v, textContent: t })), el("option", { value: "", textContent: "Toute la famille" }));
-  return [el("h3", { textContent: "Albums photo partagés" }),
+  return [el("h2", { textContent: "Albums photo partagés" }),
     ...albums.map(a => el("div", { className: "tache" }, el("div", { className: "ajouts" }, lienAlbum(a), a.creee && confirmer("Retirer", () => agirTaches("POST", "/albums/" + a.id, {}))),
       el("p", { className: "source", textContent: `${BRANCHES[a.famille] || "Toute la famille"}, ajouté par ${a.creee ? "vous" : a.auteur_nom}` }))),
     el("details", {}, el("summary", { textContent: "Ajouter un album Google Photos" }), el("div", { className: "corps" }, el("form", { onsubmit: ev => { ev.preventDefault(); agirTaches("POST", "/albums", { titre: titre.value, famille: famille.value, adresse: adresse.value }); } },
@@ -613,7 +626,44 @@ function sectionAlbums() {
       el("label", {}, el("span", { textContent: "Lien de l'album" }), adresse), el("label", {}, el("span", { textContent: "Titre" }), titre), el("label", {}, el("span", { textContent: "Famille" }), famille),
       el("p", { className: "source", textContent: "Le lien n'est montré qu'à l'équipe, mais toute personne qui le reçoit peut ouvrir l'album." }), el("button", { className: "fort", textContent: "Ajouter l'album" }))))];
 }
+/* ---------- Journal : chaque contribution racontée en phrases ---------- */
+let volet = "taches", entrees = null;
+const volets = () => el("div", { className: "vues volets", role: "group" }, ...[["taches", "Tâches"], ["journal", "Journal"], ["albums", "Albums"]].map(([v, t]) => { const b = bouton(t, () => { volet = v; dessinerTaches(); if (v === "journal") chargerJournal(); }); b.setAttribute("aria-pressed", volet === v); return b; }));
+async function chargerJournal() {
+  try { entrees = (await appelRelais("GET", "/journal")).entrees; } catch (e) { entrees = e.statut ? e.message : "Connexion impossible pour le moment."; }
+  if (volet === "journal") dessinerTaches();
+}
+// Une phrase par personne : « Jean VIALLETELLE : date de décès (1943), métier (agriculteur) »
+function enPhrases(changements) {
+  const personnes = []; let p = null;
+  for (const { detail, texte: t } of changements) {
+    if (!detail) {
+      const nom = t.replace(/ \([A-Z]{1,2}\d+\)$/, ""), ajout = /^Ajout : /.test(nom);
+      p = { nom: ajout ? nom.slice(8) : nom, ajout, trouve: [], corrige: [], autres: [] }; personnes.push(p); continue;
+    }
+    const m = t.match(/^([^:]+?) : (.*)$/s); if (!m || !p) continue;
+    if (/^Photo/.test(m[1])) { p.autres.push("une photo ajoutée"); continue; }
+    if (m[1] === "Souvenir ou remarque") { p.autres.push(`un souvenir : « ${m[2]} »`); continue; }
+    if (p.ajout || /^(Source|Sexe|Personne vivante)/.test(m[1])) continue;
+    const quoi = m[1].toLowerCase(), [avant, apres] = m[2].includes(" → ") ? m[2].split(" → ") : ["", m[2]];
+    if (avant) p.corrige.push(apres === "(effacé)" ? `${quoi} retiré` : `${quoi} : ${apres}, au lieu de ${avant}`); else p.trouve.push(`${quoi} : ${apres}`);
+  }
+  return personnes.map(p => ({ nom: p.nom, lignes: [p.ajout && "nouvelle personne dans l'arbre", p.trouve.length && "Trouvé — " + p.trouve.join(" ; "), p.corrige.length && "Corrigé — " + p.corrige.join(" ; "), ...p.autres].filter(Boolean) }));
+}
+function dessinerJournal() {
+  if (!Array.isArray(entrees)) return [el("p", { textContent: entrees || "Chargement…" })];
+  const jour = d => new Date(d).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const maj = t => t.replace(/(^|[\s-])(\p{Ll})/gu, (_, a, l) => a + l.toUpperCase());
+  let dernier = "";
+  return entrees.flatMap(e => {
+    const [nom, ...reste] = (e.auteur || "").split(", "), phrases = enPhrases(e.changements), j = jour(e.date), titre = j !== dernier ? [el("h3", { textContent: j[0].toUpperCase() + j.slice(1) })] : [];
+    dernier = j;
+    return [...titre, el("article", { className: "tache" }, e.titre ? el("p", { textContent: "Mise à jour : " + e.titre }) : el("h4", { textContent: phrases.length ? `${maj(nom)} a complété ${phrases.length > 1 ? phrases.length + " fiches" : "une fiche"}` : `${maj(nom)} a contribué` }),
+      !e.titre && reste.length > 0 && el("p", { className: "source", textContent: reste.join(", ") }), phrases.length > 0 && el("ul", {}, ...phrases.map(p => el("li", {}, el("strong", { textContent: p.nom }), ...p.lignes.map(l => el("p", { textContent: l[0].toUpperCase() + l.slice(1) }))))))];
+  });
+}
 function dessinerTaches() {
+  if (volet !== "taches") return $("taches").replaceChildren(el("div", { className: "guide" }, volets(), ...(volet === "journal" ? [el("h2", { textContent: "Ce qui a changé dans l'arbre" }), ...dessinerJournal()] : sectionAlbums())));
   const sur = el("select", { id: "tache-personne" }, el("option", { value: "", textContent: "Personne en particulier" }),
     ...Object.keys(BASE.personnes).filter(i => !BASE.personnes[i].vivant).sort((a, b) => nomComplet(BASE.personnes[a]).localeCompare(nomComplet(BASE.personnes[b]), "fr")).map(i => el("option", { value: i, textContent: nomComplet(BASE.personnes[i]) })));
   sur.value = tacheSur;
@@ -631,9 +681,9 @@ function dessinerTaches() {
         BASE.personnes[t.personne] && !BASE.personnes[t.personne].vivant && bouton("Voir " + nomComplet(BASE.personnes[t.personne]), () => { montrer("arbre"); aller(t.personne); }), t.creee && confirmer("Supprimer", () => agir(t, "supprimer"))), fin);
   };
   const groupe = (nom, l) => l.length ? [el("h3", { textContent: `${nom} (${l.length})` }), ...l.map(fiche)] : [];
-  $("taches").replaceChildren(el("div", { className: "guide" }, el("h2", { textContent: "Les recherches à se partager" }),
+  $("taches").replaceChildren(el("div", { className: "guide" }, volets(), el("h2", { textContent: "Les recherches à se partager" }),
     ...groupe("En cours", taches.filter(t => t.statut === "en-cours")), ...groupe("À faire", taches.filter(t => t.statut === "a-faire")),
-    el("details", { open: !!tacheSur }, el("summary", { textContent: "Ajouter une tâche" }), el("div", { className: "corps" }, f)), ...groupe("Faites", taches.filter(t => t.statut === "faite")), ...sectionAlbums()));
+    el("details", { open: !!tacheSur }, el("summary", { textContent: "Ajouter une tâche" }), el("div", { className: "corps" }, f)), ...groupe("Faites", taches.filter(t => t.statut === "faite"))));
   if (tacheSur) { titre.focus(); $("taches").querySelector("details").scrollIntoView(); }
 }
 
@@ -669,7 +719,50 @@ function photosEditables(id) {
     el("label", { className: "bouton-fichier" }, "Ajouter des photos", choix), etat];
 }
 
+/* ---------- Le lien entre deux personnes ---------- */
+let chemin = []; // personnes mises en avant dans l'arbre
+function choisirSecond(id) {
+  clore(); premier = id;
+  barreLien();
+}
+function barreLien() {
+  const b = $("choix-lien");
+  b.hidden = !premier;
+  if (premier) b.replaceChildren(el("strong", { textContent: `Touchez une autre personne pour voir son lien avec ${nomComplet(P[premier])}` }), bouton("Annuler", () => { premier = null; barreLien(); }));
+}
+function montrerLien(a, b) {
+  barreLien();
+  if (a === b) { ouvrir(a); return; }
+  const r = lienEntre(a, b);
+  const choix = (quel, v) => {
+    const s = el("select", { id: "lien-" + quel }, ...Object.keys(P).filter(i => !P[i].vivant).sort((x, y) => nomComplet(P[x]).localeCompare(nomComplet(P[y]), "fr")).map(i => el("option", { value: i, textContent: nomComplet(P[i]) + (P[i].naissance?.annee ? ` (${P[i].naissance.annee})` : "") })));
+    s.value = v; s.onchange = () => montrerLien(quel === "a" ? s.value : a, quel === "b" ? s.value : b);
+    return s;
+  };
+  panneau("Leur lien", "neutre",
+    P[a].vivant || P[b].vivant ? null : el("label", {}, el("span", { textContent: "Entre" }), choix("a", a)), P[a].vivant || P[b].vivant ? null : el("label", {}, el("span", { textContent: "et" }), choix("b", b)),
+    el("p", { className: "reponse", textContent: r.phrase }),
+    r.communs.length > 0 && el("p", { textContent: (r.communs.length > 1 ? "Ancêtres communs : " : "Ancêtre commun : ") + r.communs.map(i => nomComplet(P[i])).join(" et ") }),
+    r.chemin.length > 2 && el("h3", { textContent: "Le chemin" }),
+    r.chemin.length > 2 && el("ol", { className: "chemin" }, ...r.chemin.map((x, i) => el("li", {}, P[x].vivant ? "Personne vivante" : bouton(nomComplet(P[x]), () => aller(x), "leger"), i < r.chemin.length - 1 ? el("span", { className: "source", textContent: etape(x, r.chemin[i + 1]) }) : null))));
+  chemin = r.chemin; montrer("arbre"); filtrer();
+  const vusIci = chemin.filter(x => pos[x]);
+  if (vusIci.length) centrer(vusIci[Math.floor(vusIci.length / 2)]);
+}
+
 /* ---------- Comparer avec l'arbre officiel ---------- */
+const aRevoir = new Map(); // en relecture : lignes sur lesquelles poser une question
+function questionARevoir(cle, sujet) {
+  const b = bouton(aRevoir.has(cle) ? "Ne plus demander" : "À revoir", () => { aRevoir.has(cle) ? aRevoir.delete(cle) : aRevoir.set(cle, sujet); comparer(); });
+  b.setAttribute("aria-label", `${b.textContent} : ${sujet}`);
+  return b;
+}
+function demandeDeCorrection() {
+  const texte = el("textarea", { rows: 5, id: "demande-correction", value: "Pouvez-vous vérifier ces points ?\n" + [...aRevoir.values()].map(t => "- " + t).join("\n") });
+  const copie = bouton("Copier la demande", () => navigator.clipboard.writeText(texte.value).then(() => copie.textContent = "Demande copiée", () => texte.select()), "fort");
+  return el("div", { className: "photo corps" }, el("h3", { textContent: "Demander une correction" }), texte, copie,
+    el("p", { className: "source" }, "Collez-la en commentaire de la ", el("a", { href: "https://github.com/papapel/genealogie/pulls", target: "_blank", rel: "noopener", textContent: "pull request" }), ", sans fusionner. La personne verra votre message sur le site."));
+}
 function comparer() {
   const n = nombre(), changements = apres ? resume() : [];
   $("vue-comparer").hidden = !apres;
@@ -677,8 +770,10 @@ function comparer() {
   const colonne = (classe, texte) => el("div", { className: classe, textContent: texte });
   $("comparer").replaceChildren(el("div", { className: "meld" },
     changements.length ? el("div", { className: "rang tetes" }, el("strong", { textContent: "Arbre officiel" }), el("strong", { textContent: relecture ? "Proposition" : "Ma version" })) : el("p", { className: "vide", textContent: "Aucune différence avec l'arbre officiel pour l'instant." }),
+    relecture && aRevoir.size > 0 && demandeDeCorrection(),
     ...changements.map(c => el("section", {},
       el("h2", {}, c.nom + " ", c.ajout && el("small", { textContent: c.ajout })),
+      ...(P[c.id] ? encadreAlertes(c.id) : []),
       ...(c.lignes.length ? c.lignes : c.photos.length ? [] : [{ titre: "Fiche", avant: "", apres: "à compléter" }]).map(l => el("div", { className: "rang" },
         colonne("avant", ""), colonne("apres", ""))).map((rang, i) => {
           const l = c.lignes[i] || { titre: "Fiche", avant: "", apres: "à compléter" };
@@ -689,6 +784,7 @@ function comparer() {
             b.setAttribute("aria-label", `Rétablir : ${l.titre}`);
             rang.children[1].append(b);
           }
+          if (relecture && l.champ) rang.children[1].append(questionARevoir(c.id + l.champ, `${c.nom}, ${l.titre.toLowerCase()} : ${l.apres}`));
           return rang;
         }),
       ...c.photos.map(x => el("div", { className: "rang" },
@@ -726,7 +822,15 @@ function validation() {
     } catch (e) { etat.textContent = e.statut === undefined ? "Connexion impossible. Réessayez dans un instant." : e.message; envoi.disabled = false; }
   };
   const n = nombre();
-  panneau("Demander la validation", "neutre", el("p", { textContent: `${n > 1 ? n + " fiches ont" : "Une fiche a"} changé. Dites-nous qui vous êtes : votre contribution sera relue avant d'entrer dans l'arbre.` }), aPreciser(), f);
+  panneau("Demander la validation", "neutre", el("p", { textContent: `${n > 1 ? n + " fiches ont" : "Une fiche a"} changé. Dites-nous qui vous êtes : votre contribution sera relue avant d'entrer dans l'arbre.` }), aPreciser(), datesDouteuses(), f);
+}
+function encadreAlertes(id) {
+  const l = incoherences(id);
+  return l.length ? [el("div", { className: "photo attention" }, el("strong", { textContent: "Date à vérifier" }), ...l.map(t => el("p", { textContent: t })))] : [];
+}
+function datesDouteuses() {
+  const l = touches().filter(i => P[i] && incoherences(i).length);
+  return l.length > 0 && el("div", { className: "photo attention" }, el("strong", { textContent: "Des dates à vérifier" }), el("p", { textContent: "Elles semblent impossibles. Une faute de frappe, peut-être ?" }), el("div", { className: "ajouts" }, ...l.map(i => bouton(nomComplet(P[i]), () => { montrer("arbre"); aller(i); }))));
 }
 function aPreciser() {
   const l = lieuxAPreciser();
@@ -805,7 +909,7 @@ function barre() {
 const marquer = id => { for (const c of document.querySelectorAll(".carte")) c.setAttribute("aria-current", c.dataset.id === id); };
 function ouvrir(id) {
   if (apres && !relecture && !P[id].vivant) { editer(id); marquer(id); placerVue(id); return; }
-  quitterFiche();
+  quitterFiche(); oublierChemin();
   const p = P[id], fiche = $("fiche"), corps = el("div", { className: "corps" });
   const fermer = el("button", { id: "fermer", type: "button", textContent: "×", onclick: clore });
   fermer.setAttribute("aria-label", "Fermer la fiche");
@@ -837,7 +941,8 @@ function ouvrir(id) {
   liens(conjoints(id).length > 1 ? "Conjoints" : "Conjoint", conjoints(id));
   liens("Enfants", enfants(id).sort(parNaissance));
   liens("Frères et sœurs", fratrie(id).sort(parNaissance));
-  if (!p.vivant && !relecture && id !== centre) corps.append(el("h3", { textContent: "Sa famille" }), el("div", { className: "ajouts" }, bouton("Centrer l'arbre sur cette personne", () => centrerSur(id))));
+  if (!p.vivant && !relecture && id !== centre) corps.append(el("h3", { textContent: "Sa famille" }), el("div", { className: "ajouts" }, bouton("Quel est son lien avec…", () => choisirSecond(id)), bouton("Centrer l'arbre sur cette personne", () => centrerSur(id))));
+  if (p.vivant || id === centre) corps.append(el("div", { className: "ajouts" }, !p.vivant && bouton("Quel est son lien avec…", () => choisirSecond(id))));
   if (p.sosa) corps.append(el("h3", { textContent: "Numéro Sosa" }), para(String(p.sosa)));
 
   fiche.replaceChildren(bandeau, corps);
@@ -853,7 +958,7 @@ function placerVue(id) {
   }
 }
 function clore() {
-  quitterFiche();
+  quitterFiche(); oublierChemin();
   const actif = document.querySelector("section:not([hidden]) .carte[aria-current=true]");
   $("fiche").hidden = true;
   for (const c of document.querySelectorAll(".carte")) c.removeAttribute("aria-current");

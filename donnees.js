@@ -396,7 +396,7 @@ window.ARBRE = {
     "lieu": "Lindre-Basse, Moselle"
    },
    "deces": {
-    "date": "01/1908",
+    "date": "janvier 1908",
     "annee": 1908,
     "lieu": "Paris"
    },
