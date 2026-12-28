@@ -2,7 +2,7 @@
 const BASE = window.ARBRE, racine = BASE.racine;
 let P, F; // l'arbre affiché : BASE, plus le brouillon éventuel
 
-/* ---------- Brouillon : a = personnes ajoutées, m = champs modifiés ---------- */
+/* ---------- Brouillon : a = personnes ajoutées, m = champs modifiés, p = photos ajoutées ---------- */
 const SITE = "https://papapel.github.io/genealogie-public/";
 const CLE = "arbre-brouillon", CLE_LIEN = "arbre-lien", CLE_MODE = "arbre-mode";
 const RELAIS = "https://relais-genealogie.papapel.workers.dev"; // vide : le brouillon reste dans le navigateur
@@ -12,8 +12,9 @@ const CHAMPS = {
   "deces.date": "Date de décès", "deces.lieu": "Lieu de décès", metier: "Métier",
   ajout: "Souvenir ou remarque à ajouter", source: "D'où vient cette information ?"
 };
+const PHOTOS_MAX = 30; // par contribution
 const LIENS = { pere: "père de", mere: "mère de", conjoint: "conjoint de", enfant: "enfant de", fratrie: "frère ou sœur de" };
-const neuf = () => ({ a: [], m: {}, auteur: "" });
+const neuf = () => ({ a: [], m: {}, p: [], auteur: "" });
 const lireChamp = (p, c) => { const [x, y] = c.split("."); return (y ? p?.[x]?.[y] : p?.[x]) || ""; };
 
 // Un brouillon peut venir d'un lien reçu : ne garder que ce qui a la forme attendue
@@ -29,8 +30,12 @@ function verifier(o) {
     const propres = Object.entries(champs || {}).filter(([c, v]) => Object.hasOwn(CHAMPS, c) && typeof v === "string").map(([c, v]) => [c, v.slice(0, 3000)]);
     if (propres.length) b.m[id] = Object.fromEntries(propres);
   }
+  for (const x of Array.isArray(o?.p) ? o.p.slice(0, PHOTOS_MAX) : [])
+    if (/^[0-9a-f]{32}$/.test(x?.id) && connus.has(x.de) && !b.p.some(y => y.id === x.id))
+      b.p.push({ id: x.id, de: x.de, legende: String(x.legende ?? "").slice(0, 500), date: String(x.date ?? "").slice(0, 100), principale: x.principale === true, publiable: x.publiable === true });
   return b;
 }
+const touches = () => [...new Set([...brouillon.a.map(x => x.id), ...Object.keys(brouillon.m), ...brouillon.p.map(x => x.de)])];
 const encoder = b => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(b)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const decoder = t => verifier(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0)))));
 
@@ -58,8 +63,9 @@ const lireStock = c => { try { return localStorage.getItem(c) || ""; } catch { r
 const ecrireStock = (c, v) => { try { v ? localStorage.setItem(c, v) : localStorage.removeItem(c); } catch { /* stockage indisponible */ } };
 
 async function appelRelais(methode, chemin, corps) {
-  const r = await fetch(RELAIS + chemin, { method: methode, body: corps && JSON.stringify(corps),
-    headers: { ...(corps && { "Content-Type": "application/json" }), ...(lien && { Authorization: "Bearer " + lien }) } });
+  const binaire = corps instanceof Blob;
+  const r = await fetch(RELAIS + chemin, { method: methode, body: binaire ? corps : corps && JSON.stringify(corps),
+    headers: { ...(corps && { "Content-Type": binaire ? "image/jpeg" : "application/json" }), ...(lien && { Authorization: "Bearer " + lien }) } });
   const o = await r.json();
   if (!r.ok) throw Object.assign(new Error(o.erreur), { statut: r.status, reponse: o });
   return o;
@@ -76,7 +82,7 @@ async function connecter() {
     compte = o;
     if (h) { apres = true; ecrireStock(CLE_MODE, "oui"); }
     version = o.version;
-    const enAttente = o.statut !== "acceptee" && lireStock(CLE + "-attente") === "oui", local = brouillon.a.length || Object.keys(brouillon.m).length;
+    const enAttente = o.statut !== "acceptee" && lireStock(CLE + "-attente") === "oui", local = touches().length;
     if (o.statut === "acceptee") ecrireStock(CLE + "-attente", "");
     // Travail local non envoyé, alors que la version en ligne a avancé : la personne choisit
     if (o.brouillon && enAttente && local && lireStock(CLE + "-version") !== String(o.version)) { signaler("conflit", o); return true; }
@@ -100,14 +106,59 @@ function planifier(delai = 1500) {
   signaler("attente");
   clearTimeout(minuterie); minuterie = setTimeout(synchroniser, delai);
 }
+// Première modification : ouvrir un espace, sans rien demander
+let ouverture = null;
+const ouvrirEspace = () => ouverture ||= (async () => {
+  if (lien) return;
+  const { lien: l } = await appelRelais("POST", "/commencer");
+  lien = l; ecrireStock(CLE_LIEN, l); compte = { prenom: "", nom: "", courriel: "", parente: "" };
+})().finally(() => ouverture = null);
+
+/* ---------- Photos : réduites ici, sans leurs métadonnées, puis gardées par le relais ---------- */
+const apercus = new Map(); // id -> adresse locale de l'image
+async function reduirePhoto(fichier) {
+  let image;
+  try { image = await createImageBitmap(fichier, { imageOrientation: "from-image" }); } catch { throw new Error("Ce fichier ne peut pas être lu. Essayez une photo JPEG ou PNG."); }
+  for (let cote = 1600; cote >= 800; cote -= 400) {
+    const k = Math.min(1, cote / Math.max(image.width, image.height)), c = document.createElement("canvas");
+    c.width = Math.round(image.width * k); c.height = Math.round(image.height * k);
+    const x = c.getContext("2d");
+    x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(image, 0, 0, c.width, c.height);
+    const b = await new Promise(f => c.toBlob(f, "image/jpeg", .84));
+    if (b && b.size <= 1_400_000) return b;
+  }
+  throw new Error("Cette photo est trop lourde.");
+}
+async function ajouterPhoto(fichier, de) {
+  if (brouillon.p.length >= PHOTOS_MAX) throw new Error(`Une contribution contient au plus ${PHOTOS_MAX} photos. Demandez la validation, puis continuez.`);
+  const b = await reduirePhoto(fichier);
+  let id;
+  if (RELAIS) {
+    try { await ouvrirEspace(); ({ id } = await appelRelais("POST", "/photo", b)); }
+    catch (e) { throw e.statut ? e : new Error("Il faut être connecté à internet pour ajouter une photo. Réessayez dans un instant."); }
+  } else id = [...new Uint8Array(await crypto.subtle.digest("SHA-256", await b.arrayBuffer()))].slice(0, 16).map(o => o.toString(16).padStart(2, "0")).join("");
+  if (brouillon.p.some(x => x.id === id)) throw new Error("Cette photo est déjà dans votre contribution.");
+  apercus.set(id, URL.createObjectURL(b));
+  brouillon.p.push({ id, de, legende: "", date: "", principale: !P[de].photos?.some(x => x.principale) && !brouillon.p.some(x => x.de === de && x.principale), publiable: false });
+  enregistrer();
+}
+// Adresse affichable, ou "" si l'image n'est pas accessible ici
+async function adressePhoto(x) {
+  if (!x.brouillon) return `photos/${x.id}.jpg`;
+  if (!apercus.has(x.id) && RELAIS && lien && !relecture) {
+    try {
+      const r = await fetch(`${RELAIS}/photo/${x.id}`, { headers: { Authorization: "Bearer " + lien } });
+      if (r.ok) apercus.set(x.id, URL.createObjectURL(await r.blob()));
+    } catch { /* hors ligne */ }
+  }
+  return apercus.get(x.id) || "";
+}
+
 async function synchroniser() {
   if (enCoursDenvoi) { aRenvoyer = true; return; }
   enCoursDenvoi = true;
   try {
-    if (!lien) { // première modification : ouvrir un espace, sans rien demander
-      const { lien: l } = await appelRelais("POST", "/commencer");
-      lien = l; ecrireStock(CLE_LIEN, l); compte = { prenom: "", nom: "", courriel: "", parente: "" };
-    }
+    if (!lien) await ouvrirEspace();
     const o = await appelRelais("PUT", "/brouillon", { brouillon, version });
     version = o.version; ecrireStock(CLE + "-version", String(version));
     if (!aRenvoyer) { ecrireStock(CLE + "-attente", ""); signaler("enregistre", o.maj); }
@@ -177,6 +228,12 @@ function appliquer() {
     }
     for (const x of ["naissance", "deces"]) if (p[x] && !p[x].date && !p[x].lieu) delete p[x];
   }
+  for (const { de, ...x } of brouillon.p) {
+    const p = P[de];
+    p.etat ||= "modifié"; p.photos ||= [];
+    if (x.principale) for (const y of p.photos) y.principale = false;
+    p.photos.push({ ...x, brouillon: true });
+  }
 }
 
 /* ---------- Relations ---------- */
@@ -203,9 +260,10 @@ function resume() {
     const m = brouillon.m[id] || {}, b = BASE.personnes[id];
     return b ? nomComplet(b) : `${m.prenom || "Prénom inconnu"} ${m.nom || ""}`.trim();
   };
-  return [...new Set([...brouillon.a.map(x => x.id), ...Object.keys(brouillon.m)])].map(id => {
+  return touches().map(id => {
     const x = brouillon.a.find(y => y.id === id);
     return { id, nom: nomDe(id), ajout: x && `${LIENS[x.lien]} ${nomDe(x.de)}`,
+      photos: brouillon.p.filter(y => y.de === id),
       lignes: Object.entries(brouillon.m[id] || {}).map(([c, v]) => {
         const avant = lireChamp(BASE.personnes[id], c), lisible = c === "sexe" ? (v === "F" ? "femme" : "homme") : v || "(effacé)";
         return { champ: c, titre: CHAMPS[c].replace(" ?", ""), avant, apres: lisible };

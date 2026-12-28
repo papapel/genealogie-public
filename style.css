@@ -55,6 +55,33 @@ main{flex:1;display:flex;min-height:0;position:relative}
 #zoom{position:absolute;left:16px;bottom:16px;display:flex;background:var(--encre);color:var(--fond);border-radius:10px}
 #zoom button{border:0;background:none;min-width:44px;min-height:44px;padding:0 12px}
 
+.carte.portrait{padding-left:64px}
+.carte.portrait img{position:absolute;left:6px;top:50%;transform:translateY(-50%);width:50px;height:54px;object-fit:cover;border-radius:7px}
+.visage{border:0;padding:0;background:none;display:block;margin-top:14px;max-width:100%}
+.visage img{display:block;max-width:100%;max-height:300px;border-radius:10px}
+.galerie{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:6px 0}
+.galerie button{border:0;background:none;padding:0;text-align:left;font-size:14px;line-height:1.35}
+.galerie img{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;margin-bottom:4px}
+.photo{background:var(--champ);border-radius:12px;padding:12px;margin:10px 0}
+.photo img,.rang img{display:block;max-width:100%;max-height:240px;border-radius:8px}
+.rang img{margin:6px 0}
+.bouton-fichier{display:flex!important;align-items:center;justify-content:center;border:2px dashed var(--doux);border-radius:10px;min-height:52px;font-weight:600;cursor:pointer;position:relative}
+.bouton-fichier:focus-within{outline:3px solid var(--encre);outline-offset:2px}
+.invisible{position:absolute;opacity:0;width:1px;height:1px}
+#visionneuse{border:0;border-radius:14px;padding:16px;background:var(--fond);color:var(--encre);max-width:min(94vw,1100px);max-height:94vh}
+#visionneuse::backdrop{background:#000c}
+#visionneuse img{display:block;max-width:100%;max-height:74vh;margin:auto;border-radius:8px}
+#visionneuse p{margin:10px 0 0}
+#visionneuse button{border:0;background:var(--champ);border-radius:10px;min-height:44px;padding:0 14px}
+.corps ul{list-style:none;margin:0;padding:0}
+.corps li button{border:0;background:none;padding:10px 0;min-height:44px;text-align:left;text-decoration:underline;text-underline-offset:3px}
+.photo .leger{border:0;min-height:44px}
+.envoi{border-top:1px solid var(--trait);padding:6px 0}
+.envoi summary{min-height:44px;display:flex;gap:6px;align-items:center;cursor:pointer;flex-wrap:wrap}
+.envoi .detail{padding-left:16px;font-size:15px}
+.acceptee summary strong{color:light-dark(#1d6b47,#6cc597)}
+.non-retenue summary strong{color:light-dark(#b32020,#ff8f87)}
+
 #familles{flex:1;overflow:auto;padding:24px 20px 48px}
 #familles section{max-width:1240px;margin:0 auto 32px}
 #familles h2{margin:0 0 10px;font-size:24px;line-height:1.2}

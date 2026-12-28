@@ -18,6 +18,31 @@ function dates(p) {
   return p.naissance?.lieu || "Dates inconnues";
 }
 
+// L'image arrive après coup : les photos d'un brouillon viennent du relais
+function vignette(x, alt = x.legende || "Photo sans légende") {
+  const i = el("img", { alt, loading: "lazy", decoding: "async" });
+  if (!x.brouillon) i.src = `photos/${x.id}.jpg`;
+  else if (apercus.has(x.id)) i.src = apercus.get(x.id);
+  else { i.hidden = true; adressePhoto(x).then(a => { if (a) { i.src = a; i.hidden = false; } }); }
+  return i;
+}
+const legendeDe = x => [x.legende, x.date].filter(Boolean).join(", ");
+function galerie(photos) {
+  return el("div", { className: "galerie" }, ...photos.map(x => {
+    const b = el("button", { type: "button", onclick: () => agrandir(photos, x) }, vignette(x), legendeDe(x) && el("span", { textContent: legendeDe(x) }));
+    if (!legendeDe(x)) b.setAttribute("aria-label", "Agrandir la photo");
+    return b;
+  }));
+}
+function agrandir(photos, x) {
+  const d = $("visionneuse"), i = photos.indexOf(x), aller = k => agrandir(photos, photos[(i + k + photos.length) % photos.length]);
+  d.replaceChildren(vignette(x), el("p", { textContent: legendeDe(x) }), el("div", { className: "ajouts" },
+    ...(photos.length > 1 ? [bouton("Précédente", () => aller(-1)), bouton("Suivante", () => aller(1))] : []), bouton("Fermer", () => d.close())));
+  d.onkeydown = ev => { if (photos.length > 1 && ev.key === "ArrowLeft") aller(-1); if (photos.length > 1 && ev.key === "ArrowRight") aller(1); };
+  d.onclick = ev => { if (ev.target === d) d.close(); };
+  if (!d.open) d.showModal();
+}
+
 // En relecture, l'adresse contient la proposition : ne pas l'écraser
 const aller = id => {
   if (!relecture && location.hash !== "#" + id) history.pushState(null, "", "#" + id);
@@ -35,6 +60,8 @@ function carte(id) {
     if (p.branche) b.classList.add("b-" + p.branche);
     if (!p.sosa) b.classList.add("allie");
     if (p.etat) { b.classList.add("change"); b.append(el("em", { textContent: p.etat })); }
+    const portrait = p.photos?.find(x => x.principale);
+    if (portrait) { b.classList.add("portrait"); b.append(vignette(portrait, "")); }
     b.append(el("span", { textContent: prenom(p) }), el("span", { className: "nom", textContent: p.nom || "Nom inconnu" }), el("span", { className: "dates", textContent: dates(p) }));
   }
   b.onclick = () => aller(id);
@@ -229,7 +256,8 @@ for (const [b, nom] of Object.entries(BRANCHES)) {
 function actualiser() {
   appliquer(); relier(); dessiner(); grouper(); indexer(); filtrer(); zoomer(z); comparer(); barre();
 }
-const nombre = () => new Set([...brouillon.a.map(x => x.id), ...Object.keys(brouillon.m)]).size;
+const nombre = () => touches().length;
+const empreinteDe = () => JSON.stringify([brouillon.a, brouillon.m, brouillon.p]);
 const bouton = (t, onclick, className = "") => el("button", { type: "button", textContent: t, onclick, className });
 
 function modeContribution(oui) {
@@ -261,6 +289,7 @@ function annuler(id) {
   if (brouillon.a.some(x => x.id === id)) for (const x of brouillon.a) if (retires.has(x.de)) retires.add(x.id);
   brouillon.a = brouillon.a.filter(x => !retires.has(x.id));
   for (const x of retires) delete brouillon.m[x];
+  brouillon.p = brouillon.p.filter(x => !retires.has(x.de));
   enregistrer(); actualiser();
 }
 
@@ -270,7 +299,7 @@ function quitterFiche() {
   if (!ouverte) return;
   const { id, etat } = ouverte;
   ouverte = null;
-  if (JSON.stringify([brouillon.a, brouillon.m]) !== etat) enregistrerFiche(P[id] ? "Fiche de " + nomComplet(P[id]) : "Personne retirée");
+  if (empreinteDe() !== etat) enregistrerFiche(P[id] ? "Fiche de " + nomComplet(P[id]) : "Personne retirée");
 }
 function panneau(titre, classe, ...contenu) {
   quitterFiche();
@@ -298,12 +327,45 @@ function editer(id) {
   panneau(ajoute ? "Nouvelle personne" : nomComplet(p), couleur,
     ajoute && el("p", { className: "source", textContent: `${LIENS[ajoute.lien]} ${nomComplet(P[ajoute.de])}` }),
     ...Object.keys(CHAMPS).filter(c => ajoute || c !== "sexe" && c !== "vivant").map(champ),
+    ...photosEditables(id),
     p.note && el("h3", { textContent: "Déjà dans l'arbre" }), p.note && el("p", { textContent: p.note }),
     el("h3", { textContent: "Ajouter un proche" }),
     el("div", { className: "ajouts" }, ...proches.filter(x => x[2]).map(([l, t]) => bouton(t, () => ajouter(l, id)))),
     bouton("Enregistrer et fermer", clore, "fort"),
     bouton(ajoute ? "Retirer cette personne" : "Annuler les changements de cette fiche", () => { annuler(id); ajoute ? clore() : editer(id); }, "leger"));
-  ouverte = { id, etat: JSON.stringify([brouillon.a.filter(x => x !== ajoute), ajoute ? { ...brouillon.m, [id]: null } : brouillon.m]) };
+  ouverte = { id, etat: ajoute && !Object.keys(brouillon.m[id] || {}).some(c => c === "prenom") ? "" : empreinteDe() };
+}
+
+function photosEditables(id) {
+  const etat = el("p", { className: "alerte" }); etat.setAttribute("role", "status");
+  const refaire = () => { const y = $("fiche").scrollTop; enregistrer(); actualiser(); const o = ouverte; ouverte = null; editer(id); ouverte = o; $("fiche").scrollTop = y; };
+  const choix = el("input", { type: "file", accept: "image/*", multiple: true, id: "champ-photo", className: "invisible" });
+  choix.onchange = async () => {
+    const fichiers = [...choix.files], echecs = [];
+    choix.disabled = true;
+    for (const [i, f] of fichiers.entries()) {
+      etat.textContent = fichiers.length > 1 ? `Ajout de la photo ${i + 1} sur ${fichiers.length}…` : "Ajout de la photo…";
+      try { await ajouterPhoto(f, id); } catch (e) { echecs.push(e.message); }
+    }
+    actualiser();
+    if (ouverte?.id !== id) return; // la fiche a été quittée pendant l'envoi
+    refaire();
+    if (echecs.length) $("etat-photos").textContent = [...new Set(echecs)].join(" ");
+  };
+  etat.id = "etat-photos";
+  const deja = (BASE.personnes[id]?.photos || []).map(x => ({ ...x, principale: false }));
+  return [el("h3", { textContent: "Photos" }), deja.length ? galerie(deja) : null,
+    ...brouillon.p.filter(x => x.de === id).map(x => {
+      const champ = (c, titre, exemple) => el("label", {}, el("span", { textContent: titre }), el("input", { type: "text", value: x[c], placeholder: exemple, oninput: ev => { x[c] = ev.target.value; enregistrer(); actualiser(); marquer(id); } }));
+      const coche = (c, titre, change) => el("label", { className: "case" }, el("span", { textContent: titre }), el("input", { type: "checkbox", checked: x[c], onchange: ev => change(ev.target.checked) }));
+      return el("div", { className: "photo" }, vignette({ ...x, brouillon: true }),
+        champ("legende", "Légende", "Édouard au violon, avec son frère"), champ("date", "Date", "vers 1925"),
+        coche("principale", "Photo principale de cette personne", v => { for (const y of brouillon.p) if (y.de === id) y.principale = false; x.principale = v; refaire(); }),
+        coche("publiable", "Aucune personne vivante n'est visible : la photo peut être publiée", v => { x.publiable = v; enregistrer(); }),
+        el("p", { className: "source", textContent: "Sans cette dernière case, la photo reste dans les archives privées de la famille." }),
+        bouton("Retirer la photo", () => { brouillon.p = brouillon.p.filter(y => y !== x); refaire(); }, "leger"));
+    }),
+    el("label", { className: "bouton-fichier" }, "Ajouter des photos", choix), etat];
 }
 
 /* ---------- Comparer avec l'arbre officiel ---------- */
@@ -316,7 +378,7 @@ function comparer() {
     changements.length ? el("div", { className: "rang tetes" }, el("strong", { textContent: "Arbre officiel" }), el("strong", { textContent: relecture ? "Proposition" : "Ma version" })) : el("p", { className: "vide", textContent: "Aucune différence avec l'arbre officiel pour l'instant." }),
     ...changements.map(c => el("section", {},
       el("h2", {}, c.nom + " ", c.ajout && el("small", { textContent: c.ajout })),
-      ...(c.lignes.length ? c.lignes : [{ titre: "Fiche", avant: "", apres: "à compléter" }]).map(l => el("div", { className: "rang" },
+      ...(c.lignes.length ? c.lignes : c.photos.length ? [] : [{ titre: "Fiche", avant: "", apres: "à compléter" }]).map(l => el("div", { className: "rang" },
         colonne("avant", ""), colonne("apres", ""))).map((rang, i) => {
           const l = c.lignes[i] || { titre: "Fiche", avant: "", apres: "à compléter" };
           rang.children[0].append(el("span", { className: "source", textContent: l.titre }), el("p", { textContent: l.avant || (c.ajout ? "N'existe pas" : "Vide") }));
@@ -328,6 +390,10 @@ function comparer() {
           }
           return rang;
         }),
+      ...c.photos.map(x => el("div", { className: "rang" },
+        el("div", { className: "avant" }, el("span", { className: "source", textContent: "Photo" }), el("p", { textContent: "N'existe pas" })),
+        el("div", { className: "apres" }, el("span", { className: "source", textContent: x.principale ? "Photo principale" : "Photo" }), vignette({ ...x, brouillon: true }),
+          el("p", { textContent: legendeDe(x) || "Sans légende" }), el("p", { className: "source", textContent: (x.publiable ? "Visible sur le site" : "Reste privée") + (relecture ? ". L'image se trouve dans la pull request." : "") })))),
       el("div", { className: "ajouts" }, bouton("Voir dans l'arbre", () => { montrer("arbre"); aller(c.id); }),
         !relecture && c.ajout ? bouton("Retirer cette personne", () => { annuler(c.id); enregistrerFiche("Personne retirée : " + c.nom); }) : "")))));
 }
@@ -369,8 +435,25 @@ function autreAppareil() {
     el("div", { className: "ajouts" }, copie, el("a", { className: "bouton", textContent: "Me l'envoyer par mail", href: `mailto:${encodeURIComponent(compte?.courriel || "")}?subject=${encodeURIComponent("Mon lien pour l'arbre de la famille")}&body=${encodeURIComponent(adresse)}` })),
     el("p", { className: "source", textContent: adresse })];
 }
+const STATUTS = { "en-attente": "En attente de validation", acceptee: "Acceptée", "non-retenue": "Non retenue" };
+function monHistorique() {
+  const liste = el("div", {}, el("p", { textContent: "Chargement…" }));
+  const afficher = async () => {
+    if (!lien) return liste.replaceChildren(el("p", { textContent: "Vous n'avez pas encore envoyé de contribution." }));
+    try {
+      const { contributions } = await appelRelais("GET", "/historique");
+      const jour = d => new Date(d).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+      liste.replaceChildren(...(contributions.length ? contributions.map((c, i) => el("details", { open: i === 0, className: "envoi " + c.statut },
+        el("summary", {}, el("strong", { textContent: STATUTS[c.statut] }), ` · ${jour(c.envoyee)}`),
+        ...(c.changements.length ? c.changements.map(l => el("p", { className: l.detail ? "detail" : "", textContent: l.texte })) : [el("p", { textContent: "Le détail arrive dans une minute." })]),
+        ...c.messages.map(m => el("p", { className: "source", textContent: "Réponse : " + m })))) : [el("p", { textContent: "Vous n'avez pas encore envoyé de contribution." })]));
+    } catch (e) { liste.replaceChildren(el("p", { textContent: e.statut ? e.message : "Connexion impossible pour le moment." })); }
+  };
+  afficher();
+  return [el("h3", { textContent: "Mes contributions" }), liste];
+}
 function monTravail() {
-  panneau("Mon travail", "neutre", ...autreAppareil(),
+  panneau("Mon travail", "neutre", ...monHistorique(), ...autreAppareil(),
     el("h3", { textContent: "Arrêter" }),
     confirmer("Effacer mon travail de cet appareil", () => { deconnecter(); etatCompte = ""; modeContribution(false); }));
 }
@@ -425,6 +508,8 @@ function ouvrir(id) {
 
   if (p.vivant) corps.append(para("Les informations sur les personnes vivantes ne sont pas publiées sur ce site."));
   else {
+    const portrait = p.photos?.find(x => x.principale);
+    if (portrait) bandeau.append(el("button", { type: "button", className: "visage", ariaLabel: "Agrandir la photo", onclick: () => agrandir(p.photos, portrait) }, vignette(portrait)));
     if (p.usuel) bandeau.append(para(`État civil : ${p.prenom}`));
     if (p.metier) bandeau.append(para(p.metier));
     for (const [titre, ev] of [["Naissance", p.naissance], ["Décès", p.deces]])
@@ -433,6 +518,8 @@ function ouvrir(id) {
   }
   for (const u of unions[id] || []) if (F[u].mariage) bloc("Mariage", para(lieuDate(F[u].mariage)));
   if (!p.vivant) bloc("Notes", para(p.note));
+  const autres = (p.photos || []).filter(x => !x.principale);
+  if (autres.length) bloc("Photos", galerie(autres));
   bloc("Souvenir ou remarque proposé", para(p.ajout), para(p.ajout && p.source && "Source : " + p.source, "source"));
   if (p.dit_vivant) bloc("Personne vivante", para("Ses informations ne seront pas publiées."));
 
@@ -464,7 +551,7 @@ function clore() {
   if (!relecture) history.replaceState(null, "", location.pathname + location.search);
   actif?.focus({ preventScroll: true });
 }
-addEventListener("keydown", ev => { if (ev.key === "Escape" && !$("fiche").hidden) clore(); });
+addEventListener("keydown", ev => { if (ev.key === "Escape" && !$("visionneuse").open && !$("fiche").hidden) clore(); });
 const suivreLien = () => {
   if (location.hash.startsWith("#brouillon-")) { charger(); $("fiche").hidden = true; actualiser(); montrer("comparer"); return; }
   const id = location.hash.slice(1); if (Object.hasOwn(P, id)) ouvrir(id);
