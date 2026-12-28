@@ -25,7 +25,7 @@ const verifiee = p => { const e = [p.naissance, p.deces].filter(x => x?.date); r
 // L'image arrive après coup : les photos d'un brouillon viennent du relais
 function vignette(x, alt = x.legende || "Photo sans légende") {
   const i = el("img", { alt, loading: "lazy", decoding: "async" });
-  if (!x.brouillon) i.src = `photos/${x.id}.jpg`;
+  if (!x.brouillon && !x.prive) i.src = `photos/${x.id}.jpg`;
   else if (apercus.has(x.id)) i.src = apercus.get(x.id);
   else { i.hidden = true; adressePhoto(x).then(a => { if (a) { i.src = a; i.hidden = false; } }); }
   return i;
@@ -61,6 +61,7 @@ function carte(id) {
   b.dataset.id = id;
   if (p.vivant) {
     b.classList.add("vivant");
+    if (p.etat) { b.classList.add("change"); b.append(el("em", { textContent: p.etat })); }
     if (p.prenom) b.append(el("span", { textContent: p.prenom }), el("span", { className: "nom", textContent: p.nom }), el("span", { className: "dates", textContent: "Visible de la famille" }));
     else b.append(el("span", { className: "nom", textContent: "Personne vivante" }), el("span", { className: "dates", textContent: "Fiche masquée" }));
   } else {
@@ -466,7 +467,7 @@ function modifierChamp(id, c, v) {
     enregistrer(); actualiser(); marquer(id);
     return;
   }
-  const avant = lireChamp(BASE.personnes[id], c), m = brouillon.m[id] ||= {};
+  const avant = lireChamp(officielle(id), c), m = brouillon.m[id] ||= {};
   if (v.trim() === avant) delete m[c]; else m[c] = v.trim();
   if (!Object.keys(m).length) delete brouillon.m[id];
   enregistrer(); actualiser(); marquer(id);
@@ -477,7 +478,9 @@ function ajouter(lien, de) {
   // Nom proposé par défaut, modifiable
   const nom = lien === "fratrie" || lien === "pere" || lien === "enfant" && P[de].sexe === "M" ? P[de].nom : "";
   const sexe = { mere: "F", pere: "M" }[lien];
-  brouillon.m[id] = { ...(nom && { nom }), ...(sexe && { sexe }) };
+  // Les proches d'une personne vivante le sont sans doute aussi : masqués par défaut
+  const vivant = (P[de].vivant || P[de].dit_vivant) && lien !== "pere" && lien !== "mere";
+  brouillon.m[id] = { ...(nom && { nom }), ...(sexe && { sexe }), ...(vivant && { vivant: "oui" }) };
   enregistrer(); actualiser(); editer(id); placerVue(id); $("champ-prenom").focus({ preventScroll: true });
 }
 // Retire une personne ajoutée (et celles qui en dépendent), ou annule les changements d'une fiche
@@ -524,9 +527,9 @@ function champLieu(c, i, titre = CHAMPS[c]) {
   conseiller();
   return el("div", {}, el("label", {}, el("span", { textContent: titre }), i), liste, aide);
 }
-// Un bloc par couple ; le mariage d'une personne vivante n'est pas demandé
+// Un bloc par couple ; rien sur un conjoint dont la fiche est masquée
 function mariages(id, controler) {
-  return conjoints(id).filter((x, i, l) => !P[x].vivant && l.indexOf(x) === i).flatMap((x, n) => {
+  return conjoints(id).filter((x, i, l) => accessible(x) && l.indexOf(x) === i).flatMap((x, n) => {
     const k = cleCouple(id, x);
     return [el("h3", { textContent: "Mariage avec " + nomComplet(P[x]) }), ...Object.entries(CHAMPS_MARIAGE).map(([c, titre]) => {
       const i = el("input", { type: "text", autocomplete: "off", id: `champ-mariage${n || ""}-${c}`, value: brouillon.u[k]?.[c] ?? mariageOfficiel(k, c) });
@@ -537,6 +540,11 @@ function mariages(id, controler) {
   });
 }
 
+function ajouterProche(id) {
+  const f = F[familleDe[id]];
+  const proches = [["pere", "Son père", !f?.pere], ["mere", "Sa mère", !f?.mere], ["conjoint", "Un conjoint", true], ["enfant", "Un enfant", true], ["fratrie", "Un frère ou une sœur", true]];
+  return [el("h3", { textContent: "Ajouter un proche" }), el("div", { className: "ajouts" }, ...proches.filter(x => x[2]).map(([l, t]) => bouton(t, () => ajouter(l, id))))];
+}
 function editer(id) {
   const alertes = el("div", {}); alertes.setAttribute("role", "status");
   const controler = () => alertes.replaceChildren(...encadreAlertes(id));
@@ -546,27 +554,31 @@ function editer(id) {
       : c === "sexe" ? el("select", {}, el("option", { value: "", textContent: "Non précisé" }), el("option", { value: "F", textContent: "Femme" }), el("option", { value: "M", textContent: "Homme" }))
       : el("input", { type: c === "vivant" ? "checkbox" : "text", autocomplete: "off" });
     i.id = "champ-" + c.replace(".", "-");
-    const v = brouillon.m[id]?.[c] ?? lireChamp(BASE.personnes[id], c);
+    const v = brouillon.m[id]?.[c] ?? lireChamp(officielle(id), c);
     if (c === "vivant") i.checked = v === "oui"; else i.value = v;
     if (c.endsWith("date")) i.placeholder = "3 mai 1900, vers 1880…";
     if (c.endsWith(".source")) i.placeholder = "Acte de la mairie de…, livret de famille…";
     if (c === "source") i.placeholder = "Souvenir, acte, livret de famille…";
-    i.oninput = () => { modifierChamp(id, c, c === "vivant" ? (i.checked ? "oui" : "") : i.value); controler(); };
+    i.oninput = () => {
+      if (c !== "vivant") { modifierChamp(id, c, i.value); return controler(); }
+      modifierChamp(id, c, i.checked ? "oui" : "");
+      const o = ouverte, y = $("fiche").scrollTop; ouverte = null; editer(id); ouverte = o; $("fiche").scrollTop = y; $("champ-vivant").focus({ preventScroll: true });
+    };
     if (c.endsWith(".lieu")) return champLieu(c, i);
     return el("label", { className: c === "vivant" ? "case" : "" }, el("span", { textContent: CHAMPS[c] }), i);
   };
-  const f = F[familleDe[id]];
-  const proches = [["pere", "Son père", !f?.pere], ["mere", "Sa mère", !f?.mere], ["conjoint", "Un conjoint", true], ["enfant", "Un enfant", true], ["fratrie", "Un frère ou une sœur", true]];
+  const vivante = !!p.vivant || brouillon.m[id]?.vivant === "oui";
   panneau(ajoute ? "Nouvelle personne" : nomComplet(p), couleur,
-    ajoute && el("p", { className: "source", textContent: `${LIENS[ajoute.lien]} ${nomComplet(P[ajoute.de])}. Indiquez au moins une date, même « vers 1900 » : sans date, la personne est masquée sur le site, car elle pourrait être vivante.` }),
-    ...Object.keys(CHAMPS).filter(c => ajoute || c !== "sexe" && c !== "vivant").map(champ),
+    ajoute && el("p", { className: "source", textContent: `${LIENS[ajoute.lien]} ${nomComplet(P[ajoute.de])}.` + (vivante ? " Seule la famille approuvée verra cette fiche ; les autres verront « Personne vivante ». Demandez son accord avant de l'ajouter." : ` Si cette personne est vivante, cochez la case. Sinon, indiquez au moins une date, même « vers 1900 » : sans date, la personne est masquée sur le site, car elle pourrait être vivante.`) }),
+    vivante && !ajoute && el("p", { className: "source", textContent: "Personne vivante : seule la famille approuvée voit cette fiche. Demandez son accord avant de la compléter." }),
+    ...Object.keys(CHAMPS).filter(c => ajoute ? !(vivante && c.startsWith("deces.")) : c !== "sexe" && c !== "vivant").map(champ),
+    vivante && !ajoute && el("p", { className: "source", textContent: "N'indiquez un décès que s'il a eu lieu : après validation, la fiche deviendra publique." }),
     ...mariages(id, controler),
-    ...verifierInsee(id),
+    ...(vivante ? [] : verifierInsee(id)), // le nom d'une personne vivante n'est pas envoyé à un service extérieur
     ...photosEditables(id),
     ...souvenirsEditables(id),
     p.note && el("h3", { textContent: "Déjà dans l'arbre" }), p.note && el("p", { textContent: p.note }),
-    el("h3", { textContent: "Ajouter un proche" }),
-    el("div", { className: "ajouts" }, ...proches.filter(x => x[2]).map(([l, t]) => bouton(t, () => ajouter(l, id)))),
+    ...ajouterProche(id),
     compte && !ajoute && bouton("Proposer une recherche sur cette personne", () => { tacheSur = id; volet = "taches"; clore(); montrer("taches"); chargerTaches(); }),
     alertes,
     bouton("Enregistrer et fermer", clore, "fort"),
@@ -766,7 +778,7 @@ function photosEditables(id) {
     if (echecs.length) $("etat-photos").textContent = [...new Set(echecs)].join(" ");
   };
   etat.id = "etat-photos";
-  const deja = (BASE.personnes[id]?.photos || []).map(x => ({ ...x, principale: false }));
+  const deja = (officielle(id)?.photos || []).map(x => ({ ...x, principale: false }));
   return [el("h3", { textContent: "Photos" }), deja.length ? galerie(deja) : null,
     ...brouillon.p.filter(x => x.de === id).map(x => {
       const champ = (c, titre, exemple) => el("label", {}, el("span", { textContent: titre }), el("input", { type: "text", value: x[c], placeholder: exemple, oninput: ev => { x[c] = ev.target.value; enregistrer(); actualiser(); marquer(id); } }));
@@ -774,8 +786,8 @@ function photosEditables(id) {
       return el("div", { className: "photo" }, vignette({ ...x, brouillon: true }),
         champ("legende", "Légende", "Édouard au violon, avec son frère"), champ("date", "Date", "vers 1925"),
         coche("principale", "Photo principale de cette personne", v => { for (const y of brouillon.p) if (y.de === id) y.principale = false; x.principale = v; refaire(); }),
-        coche("publiable", "Aucune personne vivante n'est visible : la photo peut être publiée", v => { x.publiable = v; enregistrer(); }),
-        el("p", { className: "source", textContent: "Sans cette dernière case, la photo reste dans les archives privées de la famille." }),
+        !P[id].vivant && !P[id].dit_vivant && coche("publiable", "Aucune personne vivante n'est visible : la photo peut être publiée", v => { x.publiable = v; enregistrer(); }),
+        el("p", { className: "source", textContent: P[id].vivant || P[id].dit_vivant ? "Seule la famille approuvée verra cette photo." : "Sans cette dernière case, la photo reste dans les archives privées de la famille." }),
         bouton("Retirer la photo", () => { brouillon.p = brouillon.p.filter(y => y !== x); refaire(); }, "leger"));
     }),
     el("label", { className: "bouton-fichier" }, "Ajouter des photos", choix), etat];
@@ -978,7 +990,7 @@ function barre() {
 /* ---------- Fiche ---------- */
 const marquer = id => { for (const c of document.querySelectorAll(".carte")) c.setAttribute("aria-current", c.dataset.id === id); };
 function ouvrir(id) {
-  if (apres && !relecture && !P[id].vivant) { editer(id); marquer(id); placerVue(id); return; }
+  if (apres && !relecture && accessible(id)) { editer(id); marquer(id); placerVue(id); return; }
   quitterFiche(); oublierChemin();
   const p = P[id], fiche = $("fiche"), corps = el("div", { className: "corps" });
   const fermer = el("button", { id: "fermer", type: "button", textContent: "×", onclick: clore });
@@ -988,8 +1000,8 @@ function ouvrir(id) {
   const para = (t, classe = "") => t ? el("p", { textContent: t, className: classe }) : null;
   const lieuDate = ev => [ev.date, ev.lieu].filter(Boolean).join(", ");
 
-  if (p.vivant) corps.append(para(p.prenom ? "Son nom n'est montré qu'à la famille approuvée. Ses dates et ses photos ne sont pas affichées." : "Les informations sur les personnes vivantes ne sont pas publiées sur ce site."));
-  else {
+  if (p.vivant) corps.append(para(p.prenom ? "Personne vivante : seule la famille approuvée voit cette fiche." : "Les informations sur les personnes vivantes ne sont pas publiées sur ce site.", "source"));
+  if (!p.vivant || p.prenom) {
     const portrait = p.photos?.find(x => x.principale);
     if (portrait) bandeau.append(el("button", { type: "button", className: "visage", ariaLabel: "Agrandir la photo", onclick: () => agrandir(p.photos, portrait) }, vignette(portrait)));
     if (p.usuel) bandeau.append(para(`État civil : ${p.prenom}`));
@@ -1017,6 +1029,7 @@ function ouvrir(id) {
   liens("Frères et sœurs", fratrie(id).sort(parNaissance));
   if (!p.vivant && !relecture && id !== centre) corps.append(el("h3", { textContent: "Sa famille" }), el("div", { className: "ajouts" }, bouton("Quel est son lien avec…", () => choisirSecond(id)), bouton("Centrer l'arbre sur cette personne", () => centrerSur(id))));
   if (p.vivant || id === centre) corps.append(el("div", { className: "ajouts" }, (!p.vivant || p.prenom) && bouton("Quel est son lien avec…", () => choisirSecond(id))));
+  if (p.vivant && apres && !relecture) corps.append(el("p", { className: "source", textContent: "Pour compléter cette fiche ou lui ajouter un proche, demandez l'accès famille à la personne qui gère l'arbre." }));
   if (p.sosa) corps.append(el("h3", { textContent: "Numéro Sosa" }), para(String(p.sosa)));
 
   fiche.replaceChildren(bandeau, corps);

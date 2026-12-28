@@ -37,7 +37,7 @@ const lireChamp = (p, c) => { const [x, y] = c.split("."); return (y ? p?.[x]?.[
 
 // Un brouillon peut venir d'un lien reçu : ne garder que ce qui a la forme attendue
 function verifier(o) {
-  const b = neuf(), connus = new Set(Object.keys(BASE.personnes).filter(i => !BASE.personnes[i].vivant));
+  const b = neuf(), connus = new Set(Object.keys(BASE.personnes));
   if (typeof o?.auteur === "string") b.auteur = o.auteur.slice(0, 200);
   for (const x of Array.isArray(o?.a) ? o.a.slice(0, 200) : [])
     if (/^N\d{1,4}$/.test(x?.id) && !connus.has(x.id) && Object.hasOwn(LIENS, x.lien) && connus.has(x.de)) {
@@ -66,10 +66,15 @@ const touches = () => [...new Set([...brouillon.a.map(x => x.id), ...Object.keys
 const cleCouple = (a, b) => [a, b].sort().join("+");
 const familleDuCouple = (familles, k) => { const [a, b] = k.split("+"); return Object.values(familles).find(f => f.pere === a && f.mere === b || f.pere === b && f.mere === a); };
 const CHAMPS_MARIAGE = { date: "Date du mariage", lieu: "Lieu du mariage", source: "Source du mariage" };
-const mariageOfficiel = (k, c) => familleDuCouple(BASE.familles, k)?.mariage?.[c] || "";
+const mariageOfficiel = (k, c) => (familleDuCouple(BASE.familles, k)?.mariage || mariagesPrives[k])?.[c] || "";
+// La fiche telle qu'elle est dans l'arbre ; pour une personne vivante, telle que la famille approuvée la voit
+const officielle = id => nomsPrives[id] && BASE.personnes[id]?.vivant ? { vivant: true, ...nomsPrives[id] } : BASE.personnes[id];
+const accessible = id => !P[id].vivant || !!nomsPrives[id];
 const encoder = b => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(b)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const decoder = t => verifier(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0)))));
 
+// Fiches des personnes vivantes, pour la famille approuvée : en mémoire seulement, jamais enregistrées sur l'appareil
+let nomsPrives = {}, souvenirs = {}, mariagesPrives = {};
 // apres : l'arbre affiché contient le brouillon (mode contribution ou relecture)
 let brouillon = neuf(), relecture = false, apres = false;
 function charger() {
@@ -129,7 +134,7 @@ async function connecter() {
 function deconnecter() {
   clearTimeout(minuterie);
   for (const c of [CLE_LIEN, CLE_MODE, CLE, CLE + "-attente", CLE + "-version", CLE + "-envoye"]) ecrireStock(c, "");
-  lien = ""; compte = null; version = 0; brouillon = neuf(); nomsPrives = {}; souvenirs = {};
+  lien = ""; compte = null; version = 0; brouillon = neuf(); nomsPrives = {}; souvenirs = {}; mariagesPrives = {};
 }
 function planifier(delai = 1500) {
   if (!RELAIS) return;
@@ -222,6 +227,13 @@ async function adresseAudio(x) {
 
 // Adresse affichable, ou "" si l'image n'est pas accessible ici
 async function adressePhoto(x) {
+  if (x.prive) {
+    if (!apercus.has(x.id) && RELAIS && lien) try {
+      const r = await fetch(`${RELAIS}/souvenir/${x.id}.jpg`, { headers: { Authorization: "Bearer " + lien } });
+      if (r.ok) apercus.set(x.id, URL.createObjectURL((await r.blob()).slice(0, undefined, "image/jpeg")));
+    } catch { /* hors ligne */ }
+    return apercus.get(x.id) || "";
+  }
   if (!x.brouillon) return `photos/${x.id}.jpg`;
   if (!apercus.has(x.id) && RELAIS && lien && !relecture) {
     try {
@@ -278,14 +290,15 @@ function resoudre(reponse, garderIci) {
   ecrireStock(CLE, JSON.stringify(brouillon)); ecrireStock(CLE + "-attente", ""); ecrireStock(CLE + "-version", String(version)); signaler("enregistre", reponse.maj);
 }
 
-// Noms des personnes vivantes, pour la famille approuvée : en mémoire seulement, jamais enregistrés sur l'appareil
-let nomsPrives = {}, souvenirs = {};
 async function chargerFamille() {
-  try { ({ personnes: nomsPrives, souvenirs } = await appelRelais("GET", "/famille")); return true; } catch { nomsPrives = {}; souvenirs = {}; return false; }
+  try { ({ personnes: nomsPrives, souvenirs, mariages: mariagesPrives = {} } = await appelRelais("GET", "/famille")); return true; } catch { nomsPrives = {}; souvenirs = {}; mariagesPrives = {}; return false; }
 }
 function appliquer() {
   P = structuredClone(BASE.personnes); F = structuredClone(BASE.familles);
-  if (!relecture) for (const [id, n] of Object.entries(nomsPrives)) if (P[id]?.vivant) Object.assign(P[id], { prenom: n.prenom, nom: n.nom, sexe: n.sexe });
+  if (!relecture) {
+    for (const [id, n] of Object.entries(nomsPrives)) if (P[id]?.vivant) Object.assign(P[id], structuredClone(n));
+    for (const [k, m] of Object.entries(mariagesPrives)) { const f = familleDuCouple(F, k); if (f) f.mariage = { ...m }; }
+  }
   if (!apres) return;
   const famille = test => Object.values(F).find(test);
   for (const { id, lien, de } of brouillon.a) {
@@ -453,7 +466,7 @@ const nomComplet = p => p.vivant && !p.prenom ? "Personne vivante" : `${prenom(p
 // Liste des changements, personne par personne : sert à la comparaison
 function resume() {
   const nomDe = id => {
-    const m = brouillon.m[id] || {}, b = BASE.personnes[id];
+    const m = brouillon.m[id] || {}, b = officielle(id);
     return b ? nomComplet(b) : `${m.prenom || "Prénom inconnu"} ${m.nom || ""}`.trim();
   };
   return touches().map(id => {
@@ -461,7 +474,7 @@ function resume() {
     return { id, nom: nomDe(id), ajout: x && `${LIENS[x.lien]} ${nomDe(x.de)}`,
       photos: brouillon.p.filter(y => y.de === id), audios: brouillon.s.filter(y => y.de === id),
       lignes: [...Object.entries(brouillon.m[id] || {}).map(([c, v]) => {
-        const avant = lireChamp(BASE.personnes[id], c), lisible = c === "sexe" ? (v === "F" ? "femme" : "homme") : v || "(effacé)";
+        const avant = lireChamp(officielle(id), c), lisible = c === "sexe" ? (v === "F" ? "femme" : "homme") : v || "(effacé)";
         return { champ: c, titre: CHAMPS[c].replace(" ?", ""), avant, apres: lisible };
       }), ...Object.entries(brouillon.u).filter(([k]) => k.split("+")[0] === id).flatMap(([k, champs]) => Object.entries(champs).map(([c, v]) =>
         ({ champ: `u:${k}:${c}`, titre: `${CHAMPS_MARIAGE[c]} avec ${nomDe(k.split("+")[1])}`, avant: mariageOfficiel(k, c), apres: v || "(effacé)" })))] };

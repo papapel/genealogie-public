@@ -285,7 +285,7 @@ window.GUIDE = [
    {
     "puce": true,
     "texte": [
-     "N'écrivez rien sur une personne vivante sans son accord."
+     "N'écrivez rien sur une personne vivante sans son accord. Vous pouvez l'ajouter en cochant « Personne vivante » : seule la famille approuvée verra sa fiche."
     ]
    }
   ]
