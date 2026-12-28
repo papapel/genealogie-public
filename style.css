@@ -77,6 +77,46 @@ main{flex:1;display:flex;min-height:0;position:relative}
 .corps ul{list-style:none;margin:0;padding:0}
 .corps li button{border:0;background:none;padding:10px 0;min-height:44px;text-align:left;text-decoration:underline;text-underline-offset:3px}
 .photo .leger{border:0;min-height:44px}
+#stats{flex:1;overflow:auto;padding:24px 20px 60px}
+.stats{max-width:920px;margin:auto}
+.stats h2,.stats h3{font-family:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;font-weight:600;line-height:1.15}
+.stats h2{font-size:clamp(26px,3vw,34px);margin:0 0 14px}.stats h3{font-size:24px;margin:44px 0 10px}.stats h4{margin:16px 0 4px;font-size:15px}
+.stats .source{color:var(--doux);font-size:14px;margin:6px 0}
+.chiffres{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px 28px}
+.chiffres strong{display:block;font:600 44px/1.05 "Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif}
+.chiffres span,.chiffres small{display:block}.chiffres small{color:var(--doux);font-size:14px}
+.jauge{display:grid;grid-template-columns:170px 1fr 84px;gap:12px;align-items:center;min-height:32px}
+.jauge div{height:14px;background:var(--champ);border-radius:0 4px 4px 0}
+.jauge i{display:block;height:100%;background:#8a6a3c;border-radius:0 4px 4px 0}
+.jauge span:last-child{font-variant-numeric:tabular-nums}
+.manques{list-style:none;padding:0;margin:14px 0 0}
+.manques li{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;justify-content:space-between;border-top:1px solid var(--trait);padding:6px 0}
+.manques li>div:first-child{flex:1 1 280px}.manques span{display:block}.manques .ajouts{margin:0}
+.stats summary{min-height:46px;display:flex;align-items:center;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.ligne-carte{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:8px}
+.ligne-carte .vues{flex:none}
+.retour{border:0;background:none;text-decoration:underline;min-height:44px}
+#carte svg{display:block;width:100%;background:var(--champ);border-radius:12px}
+.terre path{fill:var(--fond);stroke:#c9b183;stroke-width:1;vector-effect:non-scaling-stroke}
+.terre .suisse{fill:#f6e9cd}
+.bulle{cursor:pointer;outline:0}
+.bulle circle{fill:#8a5a34;stroke:var(--fond);stroke-width:2}.bulle .cible{fill:transparent;stroke:none}
+.bulle:hover circle:not(.cible),.bulle.choisie circle:not(.cible){fill:var(--encre)}
+.bulle:focus-visible circle:not(.cible){stroke:var(--encre);stroke-width:4}
+.bulle .nombre{fill:#fff;font-size:14px;font-weight:700}
+.bulle .nom-lieu{fill:var(--encre);font-size:14px;font-weight:600;paint-order:stroke;stroke:var(--fond);stroke-width:4px;stroke-linejoin:round}
+.lieu>div{margin-top:12px}
+.vie{display:grid;grid-template-columns:minmax(0,320px) 1fr;gap:12px;align-items:center;width:100%;min-height:32px;border:0;background:none;padding:0;text-align:left;border-radius:6px}
+button.vie:hover{background:var(--champ)}
+.vie strong{font-weight:600}.vie small{font-size:14px;color:var(--doux);white-space:nowrap}
+.vie>div{position:relative;height:32px}
+.vie i{position:absolute;top:9px;height:14px}
+.vie .barre{background:var(--c,var(--champ));border:1.5px solid var(--b,var(--doux));border-radius:4px}
+.vie .point{width:14px;margin-left:-7px;border-radius:50%;background:var(--b,var(--doux))}
+.vie .guerre{top:0;height:100%;background:#3a2c1c14}
+.axe{position:sticky;top:-24px;background:var(--fond);z-index:1;border-bottom:1px solid var(--trait)}
+.axe b{position:absolute;bottom:3px;transform:translateX(-50%);font-size:13px;font-weight:400;color:var(--doux);font-variant-numeric:tabular-nums}
+
 #guide,#taches{flex:1;overflow:auto;padding:24px 20px 60px}
 .guide{max-width:760px;margin:auto}
 .guide h2{font:600 clamp(26px,3vw,34px)/1.12 "Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;margin:0 0 14px}
@@ -174,6 +214,8 @@ form .fort{margin-top:18px}.fort:disabled{opacity:.45;cursor:default}
   #barre>div{flex-basis:100%}
   #barre .fort{flex:1;order:-1;flex-basis:100%}
   #barre>div{order:-2}
+  .jauge{grid-template-columns:128px 1fr 74px;font-size:15px}
+  .vie{grid-template-columns:1fr;gap:0;padding:4px 0}.vie>div{height:24px}.vie i{top:4px}.axe .impair{display:none}.axe span{display:none}
   .vues{flex:1 1 100%;overflow-x:auto}
   .vues button{padding:0 12px;flex:none}
   #comparer{padding-inline:16px}

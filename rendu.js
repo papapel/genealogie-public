@@ -216,7 +216,7 @@ function grouper() {
       el("div", { className: "grille" }, ...ids.sort(parNaissance).map(carte)))), vide);
 }
 
-const VUES = ["arbre", "familles", "guide", "taches", "comparer"];
+const VUES = ["arbre", "familles", "stats", "guide", "taches", "comparer"];
 let vueActive = "arbre";
 function montrer(vue) {
   vueActive = vue;
@@ -225,7 +225,142 @@ function montrer(vue) {
     $("vue-" + v).setAttribute("aria-pressed", v === vue);
   }
 }
-for (const v of VUES) $("vue-" + v).onclick = () => { if (v !== "arbre" && v !== "familles") clore(); montrer(v); if (v === "taches") chargerTaches(); };
+for (const v of VUES) $("vue-" + v).onclick = () => { if (v !== "arbre" && v !== "familles") clore(); montrer(v); if (v === "taches") chargerTaches(); if (v === "stats") statistiques(); };
+
+/* ---------- Statistiques ---------- */
+let carteDe = "naissance", cadre = null; // événement affiché, et partie de la carte agrandie
+const FRANCE = [30, 60, 1080, 1040];
+const publies = () => [...vus].filter(i => !P[i].vivant && !P[i].dit_vivant);
+const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? "s" : ""}`;
+
+function statistiques() {
+  const ids = publies(), dates = ids.flatMap(i => [P[i].naissance, P[i].deces]).filter(e => e?.date);
+  const vies = ids.filter(i => P[i].naissance?.annee && P[i].deces?.annee).map(i => P[i].deces.annee - P[i].naissance.annee);
+  const colonnes = Object.values(pos).map(p => p.g), noms = new Set(ids.map(i => P[i].nom).filter(Boolean));
+  const chiffre = (n, texte, detail) => el("div", {}, el("strong", { textContent: n }), el("span", { textContent: texte }), detail && el("small", { textContent: detail }));
+  const prenoms = {};
+  for (const i of ids) { const x = P[i].prenom?.split(/[ (]/)[0]; if (x) prenoms[x] = (prenoms[x] || 0) + 1; }
+  const populaires = Object.entries(prenoms).filter(x => x[1] > 1).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "fr")).slice(0, 6);
+
+  $("stats").replaceChildren(el("div", { className: "stats" },
+    el("h2", { textContent: "La famille en chiffres" }),
+    el("div", { className: "chiffres" }, chiffre(vus.size, "personnes", vus.size > ids.length && `dont ${vus.size - ids.length} masquées`), chiffre(Math.max(...colonnes) - Math.min(...colonnes) + 1, "générations"), chiffre(noms.size, "noms de famille"),
+      vies.length > 2 && chiffre(Math.round(vies.reduce((a, b) => a + b, 0) / vies.length) + " ans", "durée de vie moyenne", `sur ${vies.length} personnes seulement`)),
+    ...sectionManques(ids, dates),
+    el("h3", { textContent: "Où sont-ils nés, où sont-ils morts\u00a0?" }), el("div", { id: "carte" }),
+    ...sectionFrise(ids),
+    ...(populaires.length > 1 ? [el("h3", { textContent: "Prénoms les plus portés" }), el("div", { className: "barres" }, ...populaires.map(([n, k]) => jauge(n, k, populaires[0][1], String(k)))), el("p", { className: "source", textContent: "Premier prénom seulement." })] : [])));
+  dessinerCarte();
+}
+function jauge(titre, n, sur, texte) {
+  const b = el("div", { className: "jauge" }, el("span", { textContent: titre }), el("div", {}, el("i")), el("span", { textContent: texte }));
+  b.querySelector("i").style.width = 100 * n / sur + "%";
+  return b;
+}
+
+function sectionManques(ids, dates) {
+  const CE = { "naissance.date": "date de naissance", "naissance.lieu": "lieu de naissance", "deces.date": "date de décès", "deces.lieu": "lieu de décès" };
+  const manque = i => Object.keys(CE).filter(c => !lireChamp(P[i], c));
+  const liste = ids.map(i => [i, manque(i)]).filter(x => x[1].length)
+    .sort((a, b) => (P[a[0]].sosa ? Math.floor(Math.log2(P[a[0]].sosa)) : 2) - (P[b[0]].sosa ? Math.floor(Math.log2(P[b[0]].sosa)) : 2) || b[1].length - a[1].length);
+  const ligne = ([i, m]) => el("li", {}, el("div", {}, el("strong", { textContent: nomComplet(P[i]) }), el("span", { className: "source", textContent: "Il manque : " + m.map(c => CE[c]).join(", ") })),
+    el("div", { className: "ajouts" }, bouton("Voir la fiche", () => { montrer("arbre"); aller(i); }), compte && taches && !i.startsWith("N") && bouton("En faire une tâche", () => { tacheSur = i; montrer("taches"); chargerTaches(); })));
+  const verifiees = dates.filter(e => e.verifie).length;
+  return [el("h3", { textContent: "Ce qu'il reste à trouver" }),
+    el("div", { className: "barres" }, ...Object.entries({ "Dates de naissance": "naissance.date", "Lieux de naissance": "naissance.lieu", "Dates de décès": "deces.date", "Lieux de décès": "deces.lieu" }).map(([t, c]) => { const n = ids.filter(i => lireChamp(P[i], c)).length; return jauge(t, n, ids.length, `${n} sur ${ids.length}`); }),
+      jauge("Dates vérifiées", verifiees, dates.length || 1, `${verifiees} sur ${dates.length}`)),
+    liste.length ? el("ul", { className: "manques" }, ...liste.slice(0, 5).map(ligne)) : null,
+    liste.length > 5 && el("details", {}, el("summary", { textContent: `Voir les ${liste.length - 5} autres fiches à compléter` }), el("ul", { className: "manques" }, ...liste.slice(5).map(ligne)))];
+}
+
+function sectionFrise(ids) {
+  const l = ids.filter(i => P[i].naissance?.annee);
+  if (l.length < 2) return [];
+  const debut = Math.floor(Math.min(...l.map(i => P[i].naissance.annee)) / 20) * 20, fin = 2030, x = a => 100 * (a - debut) / (fin - debut);
+  const groupes = {};
+  for (const i of l.sort(parNaissance)) (groupes[P[i].branche || ""] ||= []).push(i);
+  const place = (e, a, b) => { e.style.left = x(a) + "%"; if (b !== undefined) e.style.width = Math.max(.6, x(b) - x(a)) + "%"; return e; };
+  const fond = () => [[1914, 1918], [1939, 1945]].map(([a, b]) => place(el("i", { className: "guerre" }), a, b + 1));
+  const reperes = []; for (let a = debut; a <= 2020; a += 20) reperes.push(a);
+  return [el("h3", { textContent: "Les vies dans le temps" }),
+    el("p", { className: "source", textContent: `${l.length} personnes dont l'année de naissance est connue. Un point seul : le décès est inconnu. En gris : les deux guerres mondiales.` }),
+    el("div", { className: "frise" },
+      el("div", { className: "vie axe" }, el("span"), el("div", {}, ...reperes.map(a => place(el("b", { textContent: a, className: a % 40 ? "impair" : "" }), a)))),
+      ...Object.entries(groupes).sort(([a], [b]) => (a ? ordre.indexOf(a) : 9) - (b ? ordre.indexOf(b) : 9)).flatMap(([b, liste]) => [el("h4", { textContent: b ? "Branche " + BRANCHES[b] : "Autres" }),
+        ...liste.map(i => {
+          const p = P[i], n = p.naissance.annee, d = p.deces?.annee, r = el("button", { type: "button", className: "vie" + (b ? " b-" + b : ""), onclick: () => { montrer("arbre"); aller(i); } });
+          r.append(el("span", {}, el("strong", { textContent: nomComplet(p) }), " ", el("small", { textContent: d ? `${n} – ${d}` : dates(p) })), el("div", {}, ...fond(), place(el("i", { className: d ? "barre" : "point" }), n, d || undefined)));
+          return r;
+        })]))];
+}
+
+function dessinerCarte() {
+  const zone = $("carte"); if (!zone) return;
+  const parLieu = {}, sans = [], autre = carteDe === "naissance" ? "deces" : "naissance";
+  const lieux = Object.fromEntries(Object.entries(BASE.lieux).map(([n, c]) => [simple(n), [n, c]]));
+  let sansLieu = 0;
+  for (const i of publies()) {
+    const l = P[i][carteDe]?.lieu;
+    if (!l) { sansLieu++; continue; }
+    const t = lieux[simple(l)];
+    if (!t) { sans.push(`${nomComplet(P[i])} (${l})`); continue; }
+    (parLieu[t[0]] ||= { nom: t[0], x: (t[1][1] + 6) * 68.8, y: (52 - t[1][0]) * 100, approx: t[1][2], ids: [] }).ids.push(i);
+  }
+  const points = Object.values(parLieu), [cx, cy, cw, ch] = cadre || FRANCE;
+  const large = zone.clientWidth || 700, haut = Math.min(560, Math.max(340, large * .8)), k = Math.min(large / cw, haut / ch);
+  const px = p => (p.x - cx - cw / 2) * k + large / 2, py = p => (p.y - cy - ch / 2) * k + haut / 2;
+  // Regrouper les lieux trop proches à cette échelle
+  const amas = [];
+  for (const p of points.sort((a, b) => b.ids.length - a.ids.length)) {
+    const a = amas.find(q => Math.hypot(px(q) - px(p), py(q) - py(p)) < 44);
+    if (a) a.lieux.push(p); else amas.push({ x: p.x, y: p.y, lieux: [p] });
+  }
+  const svg = document.createElementNS(NS, "svg"), noeud = (t, a, parent = svg) => { const e = document.createElementNS(NS, t); for (const [c, v] of Object.entries(a)) e.setAttribute(c, v); parent.append(e); return e; };
+  for (const [c, v] of Object.entries({ width: large, height: haut, viewBox: `0 0 ${large} ${haut}`, role: "group", "aria-label": "Carte des lieux de " + (carteDe === "naissance" ? "naissance" : "décès") })) svg.setAttribute(c, v);
+  const terre = noeud("g", { transform: `translate(${large / 2 - (cx + cw / 2) * k} ${haut / 2 - (cy + ch / 2) * k}) scale(${k})`, class: "terre" });
+  noeud("path", { d: window.CARTE.france }, terre); noeud("path", { d: window.CARTE.suisse, class: "suisse" }, terre);
+  const boites = [], detail = el("div", { className: "lieu" }); detail.setAttribute("role", "status");
+  const total = a => a.lieux.reduce((s, l) => s + l.ids.length, 0);
+  const nomAmas = a => {
+    if (a.lieux.length === 1) return a.lieux[0].nom.split(",")[0];
+    if (cadre) return `${a.lieux[0].nom.split(",")[0]} et ${pluriel(a.lieux.length - 1, "autre")}`;
+    const d = new Set(a.lieux.map(l => /^Paris/.test(l.nom) ? "Paris" : l.nom.split(", ")[1] || l.nom)), t = a.lieux[0].nom;
+    return d.size === 1 ? [...d][0] : `${/^Paris/.test(t) ? "Paris" : t.split(", ")[1] || t} et alentours`;
+  };
+  for (const a of amas.sort((p, q) => total(q) - total(p))) {
+    const n = total(a), r = 9 + Math.sqrt(n) * 4, X = px(a), Y = py(a);
+    if (X < -r || X > large + r || Y < -r || Y > haut + r) continue;
+    const nom = nomAmas(a), lg = nom.length * 7.6 + 8, aGauche = X + r + lg > large;
+    const g = noeud("g", { class: "bulle", tabindex: 0, role: "button", "aria-label": `${nom} : ${pluriel(n, "personne")}${a.lieux.length > 1 ? `, ${a.lieux.length} lieux, agrandir` : ""}` });
+    noeud("circle", { cx: X, cy: Y, r: Math.max(24, r), class: "cible" }, g); noeud("circle", { cx: X, cy: Y, r }, g);
+    noeud("text", { x: X, y: Y + 5, "text-anchor": "middle", class: "nombre" }, g).textContent = n;
+    const b = { x: aGauche ? X - r - lg : X + r + 4, y: Y - 9, l: lg, h: 18 };
+    if (!boites.some(c => b.x < c.x + c.l && c.x < b.x + b.l && b.y < c.y + c.h && c.y < b.y + b.h)) {
+      boites.push(b);
+      noeud("text", { x: aGauche ? X - r - 5 : X + r + 5, y: Y + 5, "text-anchor": aGauche ? "end" : "start", class: "nom-lieu" }, g).textContent = nom;
+    }
+    boites.push({ x: X - r, y: Y - r, l: 2 * r, h: 2 * r });
+    const choisir = () => {
+      if (a.lieux.length > 1) {
+        const xs = a.lieux.map(l => l.x), ys = a.lieux.map(l => l.y), t = Math.max(6, Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) * 1.7;
+        const serre = t >= Math.min(cw, ch) * .98 || t < 7 && cadre;
+        if (!serre) { cadre = [(Math.min(...xs) + Math.max(...xs) - t) / 2, (Math.min(...ys) + Math.max(...ys) - t) / 2, t, t]; return dessinerCarte(); }
+      }
+      detail.replaceChildren(...a.lieux.map(l => el("div", {}, el("strong", { textContent: l.nom + (l.approx ? " (position approximative)" : "") }),
+        el("div", { className: "ajouts" }, ...l.ids.sort(parNaissance).map(i => bouton(nomComplet(P[i]), () => { montrer("arbre"); aller(i); }))))));
+      for (const o of svg.querySelectorAll(".bulle")) o.classList.toggle("choisie", o === g);
+    };
+    g.onclick = choisir; g.onkeydown = ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); choisir(); } };
+  }
+  const choix = (v, t) => { const b = bouton(t, () => { carteDe = v; cadre = null; dessinerCarte(); }); b.setAttribute("aria-pressed", carteDe === v); return b; };
+  const mot = carteDe === "naissance" ? "naissance" : "décès";
+  zone.replaceChildren(el("div", { className: "ligne-carte" }, el("div", { className: "vues", role: "group" }, choix("naissance", "Naissances"), choix("deces", "Décès")), cadre && bouton("Revoir toute la carte", () => { cadre = null; dessinerCarte(); }, "retour")),
+    svg, detail,
+    el("p", { className: "source", textContent: [`Le nombre indique combien de personnes. Touchez un point pour voir qui, ou pour agrandir.`, sansLieu && `Lieu de ${mot} inconnu : ${pluriel(sansLieu, "personne")}.`, sans.length && `Non placé : ${sans.join(", ")}.`].filter(Boolean).join(" ") }),
+    el("details", {}, el("summary", { textContent: "Voir la liste des lieux" }), el("ul", {}, ...points.map(p => el("li", { textContent: `${p.nom} : ${p.ids.map(i => nomComplet(P[i])).join(", ")}` })))));
+}
+let largeurCarte = 0;
+new ResizeObserver(([e]) => { if (vueActive === "stats" && Math.abs(e.contentRect.width - largeurCarte) > 20) { largeurCarte = e.contentRect.width; dessinerCarte(); } }).observe($("stats"));
 
 /* ---------- Guide ---------- */
 $("guide").append(el("div", { className: "guide" },
@@ -275,6 +410,7 @@ for (const [b, nom] of Object.entries(BRANCHES)) {
 /* ---------- Contribuer ---------- */
 function actualiser() {
   appliquer(); relier(); delimiter(); titrer(); dessiner(); grouper(); indexer(); filtrer(); zoomer(z); comparer(); barre();
+  cadre = null; if (vueActive === "stats") statistiques();
 }
 const nombre = () => touches().length;
 const empreinteDe = () => JSON.stringify([brouillon.a, brouillon.m, brouillon.p]);

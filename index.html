@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Familles Vialletelle et Buntschu</title>
-<meta name="claude:search" content="Arbre généalogique interactif de la famille Vialletelle et Buntschu. On fait défiler sept générations et on ouvre la fiche d'une personne. Le mode contribution laisse modifier sa copie de l'arbre, la comparer à l'arbre officiel et demander sa validation.">
-<link rel="stylesheet" href="style.css?v=b080b24dbb">
+<meta name="claude:search" content="Arbre généalogique interactif de la famille Vialletelle et Buntschu. On fait défiler six générations et on ouvre la fiche d'une personne. Le mode contribution laisse modifier sa copie de l'arbre, la comparer à l'arbre officiel et demander sa validation.">
+<link rel="stylesheet" href="style.css?v=d593090af8">
 </head>
 <body>
 <header>
@@ -15,6 +15,7 @@
     <div class="vues" role="group" aria-label="Affichage">
       <button id="vue-arbre" aria-pressed="true">Arbre</button>
       <button id="vue-familles" aria-pressed="false">Par famille</button>
+      <button id="vue-stats" aria-pressed="false">Chiffres</button>
       <button id="vue-guide" aria-pressed="false">Guide</button>
       <button id="vue-taches" aria-pressed="false" hidden>Équipe</button>
       <button id="vue-comparer" aria-pressed="false" hidden>Comparer</button>
@@ -37,14 +38,16 @@
   </section>
   <section id="familles" aria-label="Personnes par famille" hidden></section>
   <section id="comparer" aria-label="Comparer avec l'arbre officiel" hidden></section>
+  <section id="stats" aria-label="Statistiques" hidden></section>
   <section id="guide" aria-label="Guide de recherche" hidden></section>
   <section id="taches" aria-label="Tâches partagées" hidden></section>
   <aside id="fiche" aria-label="Fiche de la personne" tabindex="-1" hidden></aside>
 </main>
 <dialog id="visionneuse" aria-label="Photo agrandie"></dialog>
-<script src="donnees.js?v=b080b24dbb"></script>
-<script src="guide.js?v=b080b24dbb"></script>
-<script src="modele.js?v=b080b24dbb"></script>
-<script src="rendu.js?v=b080b24dbb"></script>
+<script src="donnees.js?v=d593090af8"></script>
+<script src="guide.js?v=d593090af8"></script>
+<script src="carte.js?v=d593090af8"></script>
+<script src="modele.js?v=d593090af8"></script>
+<script src="rendu.js?v=d593090af8"></script>
 </body>
 </html>

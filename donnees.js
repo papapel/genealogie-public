@@ -738,5 +738,106 @@ window.ARBRE = {
     "I31"
    ]
   }
+ },
+ "lieux": {
+  "Angles-sur-l'Anglin, Vienne": [
+   46.6974,
+   0.8947
+  ],
+  "Bellenaves, Allier": [
+   46.2053,
+   3.0661
+  ],
+  "Boulay, Moselle": [
+   49.1776,
+   6.4985
+  ],
+  "Canton de Fribourg, Suisse": [
+   46.7,
+   7.09,
+   true
+  ],
+  "Chaptuzat, Puy-de-Dôme": [
+   46.0304,
+   3.1702
+  ],
+  "Charroux, Allier": [
+   46.1824,
+   3.1633
+  ],
+  "Chezelles, Allier": [
+   46.2137,
+   3.1113
+  ],
+  "Clohars-Carnoët": [
+   47.7943,
+   -3.5671
+  ],
+  "Fribourg, Suisse": [
+   46.8024,
+   7.1513
+  ],
+  "Gannat, Allier": [
+   46.0987,
+   3.1778
+  ],
+  "Laon, Aisne": [
+   49.5677,
+   3.621
+  ],
+  "Les Lilas, Seine-Saint-Denis": [
+   48.88,
+   2.416
+  ],
+  "Monestier, Allier": [
+   46.2627,
+   3.1037
+  ],
+  "Paris": [
+   48.8566,
+   2.3522
+  ],
+  "Paris Ve": [
+   48.8448,
+   2.3471
+  ],
+  "Paris XIIe": [
+   48.8412,
+   2.3876
+  ],
+  "Paris XIVe": [
+   48.8314,
+   2.3268
+  ],
+  "Paris XVIe": [
+   48.8637,
+   2.2769
+  ],
+  "Poëzat ou Gannat, Allier": [
+   46.0763,
+   3.2265,
+   true
+  ],
+  "Poëzat, Allier": [
+   46.0763,
+   3.2265
+  ],
+  "Saint-Avold, Moselle": [
+   49.1299,
+   6.7151
+  ],
+  "Taxat-Senat, Allier": [
+   46.2069,
+   3.1447
+  ],
+  "Vichy, Allier": [
+   46.1305,
+   3.4252
+  ],
+  "Vosges": [
+   48.1961,
+   6.3808,
+   true
+  ]
  }
 };
