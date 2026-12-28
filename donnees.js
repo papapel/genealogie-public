@@ -24,7 +24,15 @@ window.ARBRE = {
     "verifie": true
    },
    "branche": "vialletelle",
-   "sosa": 2
+   "sosa": 2,
+   "photos": [
+    {
+     "id": "29fd123fd63d3bd4d6858d8a3e39c5d7",
+     "legende": "Chouchou",
+     "date": "dans les années 2020",
+     "principale": true
+    }
+   ]
   },
   "I3": {
    "prenom": "Marie-José Madeleine",
