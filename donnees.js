@@ -63,6 +63,12 @@ window.ARBRE = {
     "annee": 1895,
     "lieu": "Poëzat, Allier"
    },
+   "deces": {
+    "date": "1943",
+    "annee": 1943,
+    "lieu": "Poëzat, Allier"
+   },
+   "metier": "agriculteur",
    "branche": "vialletelle",
    "sosa": 4
   },
@@ -224,6 +230,10 @@ window.ARBRE = {
     "annee": 1868,
     "lieu": "Paris"
    },
+   "deces": {
+    "date": "1942",
+    "annee": 1942
+   },
    "branche": "proner",
    "sosa": 14
   },
@@ -363,22 +373,34 @@ window.ARBRE = {
    "nom": "PRONER",
    "sexe": "M",
    "naissance": {
-    "date": "1833",
+    "date": "25 janvier 1833",
     "annee": 1833,
-    "lieu": "Vosges"
+    "lieu": "Senones, Vosges"
    },
+   "deces": {
+    "date": "28 février 1903",
+    "annee": 1903,
+    "lieu": "Paris"
+   },
+   "metier": "cordonnier / agent de police",
    "branche": "proner",
    "sosa": 28
   },
   "I29": {
-   "prenom": "Virginie",
+   "prenom": "Marie-Virginie",
    "nom": "HANS",
    "sexe": "F",
    "naissance": {
-    "date": "vers 1833",
-    "annee": 1833,
-    "lieu": "Vosges"
+    "date": "20 mai 1939",
+    "annee": 1939,
+    "lieu": "Lindre-Basse, Moselle"
    },
+   "deces": {
+    "date": "01/1908",
+    "annee": 1908,
+    "lieu": "Paris"
+   },
+   "metier": "domestique ?",
    "branche": "proner",
    "sosa": 29
   },
@@ -435,6 +457,16 @@ window.ARBRE = {
    "prenom": "Catherine",
    "nom": "PRONER",
    "sexe": "F",
+   "naissance": {
+    "date": "22 septembre 1807",
+    "annee": 1807,
+    "lieu": "Senones, Vosges"
+   },
+   "deces": {
+    "date": "27 décembre 1862",
+    "annee": 1862,
+    "lieu": "Senones, Vosges"
+   },
    "branche": "proner",
    "sosa": 57,
    "note": "Mère célibataire de Paul PRONER"
@@ -485,6 +517,10 @@ window.ARBRE = {
    "prenom": "Gabriel dit « Tonton Gaby »",
    "nom": "BUNTSCHU",
    "sexe": "M",
+   "deces": {
+    "date": "1972",
+    "annee": 1972
+   },
    "branche": "buntschu",
    "note": "Fils de Jean-Gabriel ; musicien de métier — tradition familiale"
   },
@@ -789,6 +825,10 @@ window.ARBRE = {
    48.88,
    2.416
   ],
+  "Lindre-Basse, Moselle": [
+   48.7998,
+   6.7498
+  ],
   "Monestier, Allier": [
    46.2627,
    3.1037
@@ -830,6 +870,10 @@ window.ARBRE = {
    45.6403,
    0.1101
   ],
+  "Senones, Vosges": [
+   48.4036,
+   6.9609
+  ],
   "Taxat-Senat, Allier": [
    46.2069,
    3.1447
@@ -837,11 +881,6 @@ window.ARBRE = {
   "Vichy, Allier": [
    46.1305,
    3.4252
-  ],
-  "Vosges": [
-   48.1961,
-   6.3808,
-   true
   ]
  }
 };
