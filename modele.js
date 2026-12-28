@@ -249,6 +249,22 @@ function relier() {
     for (const p of [f.pere, f.mere]) if (p) (unions[p] ||= []).push(id);
   }
 }
+/* ---------- Vue centrée : une personne, ses ancêtres, et tous leurs descendants avec leurs conjoints ---------- */
+let centre = null;   // identifiant, ou null pour l'arbre entier
+let vus = new Set(); // personnes de la vue en cours
+const lireCentre = () => new URLSearchParams(location.search).get("centre");
+function delimiter() {
+  if (!centre || !P[centre] || P[centre].vivant) { centre = null; vus = new Set(Object.keys(P)); return; }
+  vus = new Set();
+  const ascendre = id => { if (!vus.has(id)) { vus.add(id); parents(id).forEach(ascendre); } };
+  ascendre(centre);
+  const descendants = [...vus];
+  for (let i = 0; i < descendants.length; i++) for (const e of enfants(descendants[i])) if (!descendants.includes(e)) descendants.push(e);
+  for (const d of descendants) { vus.add(d); conjoints(d).forEach(c => vus.add(c)); } // le conjoint, sans sa propre famille
+}
+// La vue est gardée dans l'adresse : ?centre=C6
+const adresseVue = () => SITE + (centre ? "?centre=" + centre : "");
+
 const parents = id => { const f = F[familleDe[id]]; return f ? [f.pere, f.mere].filter(Boolean) : []; };
 const fratrie = id => (F[familleDe[id]]?.enfants || []).filter(c => c !== id);
 const conjoints = id => (unions[id] || []).flatMap(u => [F[u].pere, F[u].mere]).filter(p => p && p !== id);

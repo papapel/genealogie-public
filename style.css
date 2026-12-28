@@ -19,6 +19,8 @@ h1{margin:0;font-size:clamp(24px,3.4vw,38px);line-height:1.08;font-weight:600;fo
 .vues button[aria-pressed=true]{background:var(--encre);color:var(--fond)}
 #recherche{border:0;background:var(--champ);border-radius:10px;padding:0 14px;min-height:46px;width:210px}
 #contribuer{border:0;background:var(--encre);color:var(--fond);border-radius:10px;min-height:46px;padding:0 16px;font-weight:600;flex:none}
+#vue-centree{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;color:var(--doux);margin:-4px 0}
+#vue-centree button{border:0;background:none;padding:0;min-height:40px;text-decoration:underline;text-underline-offset:3px;color:var(--encre)}
 #branches{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}
 #branches button{border:2px solid transparent;border-radius:99px;min-height:40px;padding:0 16px;font-weight:600}
 #branches button[aria-pressed=true]{border-color:var(--encre);box-shadow:inset 0 0 0 2px var(--fond)}
@@ -163,7 +165,8 @@ form .fort{margin-top:18px}.fort:disabled{opacity:.45;cursor:default}
   header{grid-template-columns:1fr;padding:12px 16px 10px;gap:10px}
   .outils{flex-wrap:wrap}
   #contribuer{margin-left:auto}
-  #recherche{flex:1 0 100%;order:3;width:auto}
+  #recherche{flex:1 1 120px;width:auto}
+  #vue-centree span{display:none}
   #branches{flex-wrap:nowrap;overflow-x:auto;margin:0 -16px;padding:2px 16px}
   #branches button{flex:none}
   main:has(#fiche:not([hidden])) #taille{margin-bottom:75vh}

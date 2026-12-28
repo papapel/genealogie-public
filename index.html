@@ -6,11 +6,11 @@
 <meta name="robots" content="noindex">
 <title>Familles Vialletelle et Buntschu</title>
 <meta name="claude:search" content="Arbre généalogique interactif de la famille Vialletelle et Buntschu. On fait défiler sept générations et on ouvre la fiche d'une personne. Le mode contribution laisse modifier sa copie de l'arbre, la comparer à l'arbre officiel et demander sa validation.">
-<link rel="stylesheet" href="style.css?v=c25f0b5bcc">
+<link rel="stylesheet" href="style.css?v=b080b24dbb">
 </head>
 <body>
 <header>
-  <h1>Familles Vialletelle et Buntschu</h1>
+  <h1 id="titre">Familles Vialletelle et Buntschu</h1>
   <div class="outils">
     <div class="vues" role="group" aria-label="Affichage">
       <button id="vue-arbre" aria-pressed="true">Arbre</button>
@@ -22,6 +22,7 @@
     <input id="recherche" type="search" placeholder="Nom, lieu, année" aria-label="Rechercher une personne" autocomplete="off">
     <button id="contribuer">Contribuer</button>
   </div>
+  <div id="vue-centree" hidden></div>
   <div id="branches" role="group" aria-label="Isoler une branche"></div>
 </header>
 <div id="barre" role="region" aria-label="Ma contribution" hidden></div>
@@ -41,9 +42,9 @@
   <aside id="fiche" aria-label="Fiche de la personne" tabindex="-1" hidden></aside>
 </main>
 <dialog id="visionneuse" aria-label="Photo agrandie"></dialog>
-<script src="donnees.js?v=c25f0b5bcc"></script>
-<script src="guide.js?v=c25f0b5bcc"></script>
-<script src="modele.js?v=c25f0b5bcc"></script>
-<script src="rendu.js?v=c25f0b5bcc"></script>
+<script src="donnees.js?v=b080b24dbb"></script>
+<script src="guide.js?v=b080b24dbb"></script>
+<script src="modele.js?v=b080b24dbb"></script>
+<script src="rendu.js?v=b080b24dbb"></script>
 </body>
 </html>

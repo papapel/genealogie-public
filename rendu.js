@@ -80,15 +80,17 @@ function poser(id, g, y) { pos[id] = { g, y }; bas[g] = Math.max(libre(g), y + P
 
 // Place la personne et ses ascendants ; renvoie tous les identifiants posés
 let enCours; // la lignée directe, que descendre() ne doit pas placer à sa place
+const parentsVus = id => parents(id).filter(p => vus.has(p));
+const pivot = () => centre || racine;
 function placer(id, g) {
-  const [a, b] = parents(id);
+  const [a, b] = parentsVus(id);
   const poses = [];
   if (a) poses.push(...placer(a, g + 1));
   if (b) poses.push(...placer(b, g + 1));
 
   // Le bloc : la fratrie et les conjoints des frères et sœurs. La personne reste du côté de son conjoint.
-  const autres = fratrie(id).sort(parNaissance).flatMap(s => [s, ...conjoints(s).filter(c => !familleDe[c])]);
-  const bloc = id === racine ? [id, ...autres] : P[id].sexe === "M" ? [...autres, id] : [id, ...autres];
+  const autres = fratrie(id).sort(parNaissance).flatMap(s => [s, ...conjoints(s).filter(c => !parentsVus(c).length)]);
+  const bloc = id === pivot() ? [id, ...autres] : P[id].sexe === "M" ? [...autres, id] : [id, ...autres];
   const centre = a ? (pos[a].y + pos[b || a].y) / 2 : libre(g);
   const voulu = centre - (a ? (bloc.length - 1) * PAS / 2 : 0);
   const y = Math.max(voulu, libre(g));
@@ -97,11 +99,11 @@ function placer(id, g) {
   bloc.forEach((x, i) => poser(x, g, y + i * PAS));
 
   // Descendants du bloc, génération par génération
-  const suite = bloc.filter(s => s === racine || !enCours[s]).flatMap(s => descendre(s, g));
+  const suite = bloc.filter(s => s === pivot() || !enCours[s]).flatMap(s => descendre(s, g));
   return [...poses, ...bloc, ...suite];
 }
 function descendre(s, g) {
-  const ns = enfants(s).filter(n => !pos[n] && !(n in enCours)).sort(parNaissance).flatMap(n => [n, ...conjoints(n).filter(c => !familleDe[c] && !pos[c])]);
+  const ns = enfants(s).filter(n => !pos[n] && !(n in enCours)).sort(parNaissance).flatMap(n => [n, ...conjoints(n).filter(c => !parentsVus(c).length && !pos[c])]);
   if (!ns.length) return [];
   const y0 = Math.max(pos[s].y - (ns.length - 1) * PAS / 2, libre(g - 1));
   ns.forEach((n, i) => poser(n, g - 1, y0 + i * PAS));
@@ -115,12 +117,12 @@ const milieu = id => Y(id) + H / 2;
 
 function dessiner() {
   pos = {}; bas = {}; enCours = {};
-  (function lignee(id) { enCours[id] = true; parents(id).forEach(lignee); })(racine);
-  placer(racine, 0);
+  (function lignee(id) { enCours[id] = true; parentsVus(id).forEach(lignee); })(pivot());
+  placer(pivot(), 0);
   // Tout ce qui n'est pas atteint (seconde union, parents d'un conjoint…) se place près d'un proche déjà posé
   for (let bouge = true; bouge;) {
     bouge = false;
-    for (const id of Object.keys(P)) if (!pos[id]) {
+    for (const id of vus) if (!pos[id]) {
       const voisin = [[parents(id), -1], [enfants(id), 1], [conjoints(id), 0], [fratrie(id), 0]]
         .map(([ids, d]) => [ids.find(x => pos[x]), d]).find(([x]) => x);
       if (!voisin) continue;
@@ -149,6 +151,7 @@ function dessiner() {
       if (ps.length === 2) trait(`M${X(ps[0]) + 20} ${milieu(ps[0])}V${milieu(ps[1])}`, ps[1]);
       continue;
     }
+    if (!ps.length && cs.length < 2) continue; // conjoint dont la famille n'est pas dans la vue
     const autour = ps.length ? ps : cs;
     // Décalage par famille : deux traits verticaux voisins ne se superposent pas
     const rangee = couloir[pos[cs[0]].g] = (couloir[pos[cs[0]].g] ?? -1) + 1;
@@ -206,7 +209,7 @@ const rang = nom => { const i = ordre.indexOf(nom.toLowerCase()); return i < 0 ?
 const vide = el("p", { className: "vide", textContent: "Aucune personne ne correspond à cette recherche.", hidden: true });
 function grouper() {
   const groupes = {};
-  for (const [id, p] of Object.entries(P)) if (!p.vivant) (groupes[p.nom || "Nom inconnu"] ||= []).push(id);
+  for (const [id, p] of Object.entries(P)) if (!p.vivant && vus.has(id)) (groupes[p.nom || "Nom inconnu"] ||= []).push(id);
   $("familles").replaceChildren(...Object.entries(groupes).sort(([a], [b]) => rang(a) - rang(b) || a.localeCompare(b, "fr")).map(([nom, ids]) =>
     el("section", {}, el("h2", {}, nom + " ", el("small", { textContent: ids.length > 1 ? `${ids.length} personnes` : "1 personne" })),
       albums.some(a => a.famille === nom.toLowerCase()) && el("div", { className: "ajouts" }, ...albums.filter(a => a.famille === nom.toLowerCase()).map(lienAlbum)),
@@ -258,6 +261,7 @@ $("recherche").oninput = () => { const r = filtrer(); if ($("recherche").value.t
 $("recherche").onkeydown = ev => { if (ev.key === "Enter") { const r = filtrer(); if (r.length) aller(r[0]); } };
 for (const [b, nom] of Object.entries(BRANCHES)) {
   const filtre = el("button", { type: "button", className: "b-" + b, textContent: "Branche " + nom });
+  filtre.dataset.branche = b;
   filtre.setAttribute("aria-pressed", false);
   filtre.onclick = () => {
     brancheActive = brancheActive === b ? null : b;
@@ -270,11 +274,37 @@ for (const [b, nom] of Object.entries(BRANCHES)) {
 
 /* ---------- Contribuer ---------- */
 function actualiser() {
-  appliquer(); relier(); dessiner(); grouper(); indexer(); filtrer(); zoomer(z); comparer(); barre();
+  appliquer(); relier(); delimiter(); titrer(); dessiner(); grouper(); indexer(); filtrer(); zoomer(z); comparer(); barre();
 }
 const nombre = () => touches().length;
 const empreinteDe = () => JSON.stringify([brouillon.a, brouillon.m, brouillon.p]);
 const bouton = (t, onclick, className = "") => el("button", { type: "button", textContent: t, onclick, className });
+
+function titrer() {
+  const nom = centre && "Famille de " + nomComplet(P[centre]);
+  $("titre").textContent = document.title = nom || "Familles Vialletelle et Buntschu";
+  $("vue-centree").hidden = !centre;
+  $("vue-centree").replaceChildren(...(centre ? [el("span", { textContent: "Une partie de l'arbre des familles Vialletelle et Buntschu" }), bouton("Voir tout l'arbre", () => centrerSur(null)), boutonLien()] : []));
+  // Masquer les branches absentes de la vue
+  const presentes = new Set([...vus].map(i => P[i].branche));
+  for (const b of $("branches").children) b.hidden = !presentes.has(b.dataset.branche);
+}
+function boutonLien() {
+  const b = bouton("Copier le lien de cette vue", () => navigator.clipboard.writeText(adresseVue()).then(() => b.textContent = "Lien copié", () => b.textContent = adresseVue()));
+  return b;
+}
+function centrerSur(id) {
+  clore();
+  centre = id;
+  if (brancheActive) $("branches").querySelector("[aria-pressed=true]").click();
+  history.pushState(null, "", location.pathname + (id ? "?centre=" + id : ""));
+  montrer("arbre"); actualiser(); cadrer();
+}
+function cadrer() {
+  zoomer(innerWidth > 800 ? Math.max(.6, Math.min(1, defile.clientWidth / large)) : .85);
+  centrer(pivot());
+}
+addEventListener("popstate", () => { if (lireCentre() !== centre && !relecture) { centre = lireCentre(); actualiser(); cadrer(); } });
 
 function modeContribution(oui) {
   clore();
@@ -540,7 +570,7 @@ function validation() {
 }
 function autreAppareil() {
   if (!lien) return [el("p", { textContent: "Votre travail est gardé sur cet appareil." })];
-  const adresse = SITE + "#lien-" + lien, copie = bouton("Copier mon lien", () => navigator.clipboard.writeText(adresse).then(() => copie.textContent = "Lien copié", () => copie.textContent = "Copiez-le ci-dessous"));
+  const adresse = adresseVue() + "#lien-" + lien, copie = bouton("Copier mon lien", () => navigator.clipboard.writeText(adresse).then(() => copie.textContent = "Lien copié", () => copie.textContent = "Copiez-le ci-dessous"));
   return [el("h3", { textContent: "Continuer plus tard ou ailleurs" }),
     el("p", { textContent: "Votre travail vous attend sur cet appareil. Pour le retrouver sur un autre, gardez votre lien personnel et ne le transmettez à personne." }),
     el("div", { className: "ajouts" }, copie, el("a", { className: "bouton", textContent: "Me l'envoyer par mail", href: `mailto:${encodeURIComponent(compte?.courriel || "")}?subject=${encodeURIComponent("Mon lien pour l'arbre de la famille")}&body=${encodeURIComponent(adresse)}` })),
@@ -642,6 +672,7 @@ function ouvrir(id) {
   liens(conjoints(id).length > 1 ? "Conjoints" : "Conjoint", conjoints(id));
   liens("Enfants", enfants(id).sort(parNaissance));
   liens("Frères et sœurs", fratrie(id).sort(parNaissance));
+  if (!p.vivant && !relecture && id !== centre) corps.append(el("h3", { textContent: "Sa famille" }), el("div", { className: "ajouts" }, bouton("Centrer l'arbre sur cette personne", () => centrerSur(id))));
   if (p.sosa) corps.append(el("h3", { textContent: "Numéro Sosa" }), para(String(p.sosa)));
 
   fiche.replaceChildren(bandeau, corps);
@@ -672,10 +703,10 @@ const suivreLien = () => {
 addEventListener("hashchange", suivreLien);
 
 charger();
+if (!relecture) centre = lireCentre();
 actualiser();
-zoomer(innerWidth > 800 ? Math.max(.6, Math.min(1, defile.clientWidth / large)) : .85);
-centrer(racine);
-if (innerWidth <= 800) defile.scrollLeft = 0;
+cadrer();
+if (innerWidth <= 800 && !centre) defile.scrollLeft = 0;
 if (relecture) montrer("comparer"); else suivreLien();
 connecter().then(change => { if (change) { $("fiche").hidden = true; ouverte = null; actualiser(); if (!apres || vueActive !== "taches") appelRelais("GET", "/taches").then(o => { ({ taches, albums } = o); grouper(); filtrer(); }, () => {}); } });
 }
