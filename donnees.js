@@ -12,13 +12,16 @@ window.ARBRE = {
    "naissance": {
     "date": "22 juillet 1934",
     "annee": 1934,
-    "lieu": "Vichy, Allier"
+    "lieu": "Vichy, Allier",
+    "source": "Fichier INSEE des personnes décédées (matchID)",
+    "verifie": true
    },
    "deces": {
     "date": "14 septembre 2025",
     "annee": 2025,
     "lieu": "Vichy, Allier",
-    "source": "Fichier INSEE des personnes décédées (matchID)"
+    "source": "Fichier INSEE des personnes décédées (matchID)",
+    "verifie": true
    },
    "branche": "vialletelle",
    "sosa": 2
@@ -30,13 +33,16 @@ window.ARBRE = {
    "naissance": {
     "date": "15 janvier 1932",
     "annee": 1932,
-    "lieu": "Paris XIIe"
+    "lieu": "Paris XIIe",
+    "source": "Fichier INSEE des personnes décédées (matchID)",
+    "verifie": true
    },
    "deces": {
     "date": "18 avril 2023",
     "annee": 2023,
     "lieu": "Laon, Aisne",
-    "source": "Fichier INSEE des personnes décédées (matchID)"
+    "source": "Fichier INSEE des personnes décédées (matchID)",
+    "verifie": true
    },
    "branche": "buntschu",
    "sosa": 3,
@@ -67,13 +73,16 @@ window.ARBRE = {
    "naissance": {
     "date": "3 mai 1900",
     "annee": 1900,
-    "lieu": "Taxat-Senat, Allier"
+    "lieu": "Taxat-Senat, Allier",
+    "source": "Fichier INSEE des personnes décédées (matchID)",
+    "verifie": true
    },
    "deces": {
     "date": "4 mai 1991",
     "annee": 1991,
     "lieu": "Laon, Aisne",
-    "source": "Fichier INSEE des personnes décédées (matchID)"
+    "source": "Fichier INSEE des personnes décédées (matchID)",
+    "verifie": true
    },
    "branche": "dupuy",
    "sosa": 5
@@ -106,13 +115,16 @@ window.ARBRE = {
    "naissance": {
     "date": "12 décembre 1900",
     "annee": 1900,
-    "lieu": "Les Lilas, Seine-Saint-Denis"
+    "lieu": "Les Lilas, Seine-Saint-Denis",
+    "source": "Fichier INSEE des personnes décédées (matchID)",
+    "verifie": true
    },
    "deces": {
     "date": "29 septembre 1986",
     "annee": 1986,
     "lieu": "Paris XVIe",
-    "source": "Fichier INSEE des personnes décédées (matchID)"
+    "source": "Fichier INSEE des personnes décédées (matchID)",
+    "verifie": true
    },
    "branche": "proner",
    "sosa": 7,
@@ -483,13 +495,16 @@ window.ARBRE = {
    "naissance": {
     "date": "23 juillet 1923",
     "annee": 1923,
-    "lieu": "Paris XIIe"
+    "lieu": "Paris XIIe",
+    "source": "Fichier INSEE des personnes décédées (matchID)",
+    "verifie": true
    },
    "deces": {
     "date": "18 mai 1989",
     "annee": 1989,
     "lieu": "Paris Ve",
-    "source": "Fichier INSEE des personnes décédées (matchID)"
+    "source": "Fichier INSEE des personnes décédées (matchID)",
+    "verifie": true
    },
    "branche": "buntschu",
    "note": "Frère de Marie-José. Études interrompues à Angles-sur-l'Anglin (Vienne) pendant la guerre. Pris pour un résistant par les Allemands alors qu'il distribuait du lait, sauvé par un général allemand qui le connaissait. Chercheur (procédé pour le ciment, brevet non déposé) — tradition familiale. Épouse : Hélène († 1979 ?)"
@@ -501,13 +516,16 @@ window.ARBRE = {
    "naissance": {
     "date": "19 juillet 1926",
     "annee": 1926,
-    "lieu": "Paris XIIe"
+    "lieu": "Paris XIIe",
+    "source": "Fichier INSEE des personnes décédées (matchID)",
+    "verifie": true
    },
    "deces": {
     "date": "26 décembre 2022",
     "annee": 2022,
     "lieu": "Paris XIVe",
-    "source": "Fichier INSEE des personnes décédées (matchID)"
+    "source": "Fichier INSEE des personnes décédées (matchID)",
+    "verifie": true
    },
    "branche": "buntschu"
   },
@@ -518,13 +536,16 @@ window.ARBRE = {
    "naissance": {
     "date": "2 novembre 1931",
     "annee": 1931,
-    "lieu": "Paris XIIe"
+    "lieu": "Paris XIIe",
+    "source": "Fichier INSEE des personnes décédées (matchID)",
+    "verifie": true
    },
    "deces": {
     "date": "17 février 2025",
     "annee": 2025,
     "lieu": "Saint-Michel",
-    "source": "Fichier INSEE des personnes décédées (matchID)"
+    "source": "Fichier INSEE des personnes décédées (matchID)",
+    "verifie": true
    },
    "branche": "buntschu"
   },
@@ -535,13 +556,16 @@ window.ARBRE = {
    "naissance": {
     "date": "17 mai 1937",
     "annee": 1937,
-    "lieu": "Paris XIIe"
+    "lieu": "Paris XIIe",
+    "source": "Fichier INSEE des personnes décédées (matchID)",
+    "verifie": true
    },
    "deces": {
     "date": "28 février 2018",
     "annee": 2018,
     "lieu": "Clohars-Carnoët",
-    "source": "Fichier INSEE des personnes décédées (matchID)"
+    "source": "Fichier INSEE des personnes décédées (matchID)",
+    "verifie": true
    },
    "branche": "buntschu"
   },

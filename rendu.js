@@ -5,7 +5,7 @@ const $ = id => document.getElementById(id);
 // Toujours du texte, jamais du HTML : les notes viennent du GEDCOM
 const el = (tag, props = {}, ...enfants) => {
   const e = Object.assign(document.createElement(tag), props);
-  e.append(...enfants.filter(x => x != null));
+  e.append(...enfants.filter(x => x != null && x !== false));
   return e;
 };
 
@@ -17,6 +17,10 @@ function dates(p) {
   if (d) return `mort${e(p)} en ${d}`;
   return p.naissance?.lieu || "Dates inconnues";
 }
+
+let albums = []; // connus des membres de l'équipe seulement
+// Toutes les dates connues viennent d'un document officiel
+const verifiee = p => { const e = [p.naissance, p.deces].filter(x => x?.date); return e.length > 0 && e.every(x => x.verifie); };
 
 // L'image arrive après coup : les photos d'un brouillon viennent du relais
 function vignette(x, alt = x.legende || "Photo sans légende") {
@@ -62,7 +66,7 @@ function carte(id) {
     if (p.etat) { b.classList.add("change"); b.append(el("em", { textContent: p.etat })); }
     const portrait = p.photos?.find(x => x.principale);
     if (portrait) { b.classList.add("portrait"); b.append(vignette(portrait, "")); }
-    b.append(el("span", { textContent: prenom(p) }), el("span", { className: "nom", textContent: p.nom || "Nom inconnu" }), el("span", { className: "dates", textContent: dates(p) }));
+    b.append(el("span", { textContent: prenom(p) }), el("span", { className: "nom", textContent: p.nom || "Nom inconnu" }), el("span", { className: "dates", textContent: dates(p) + (verifiee(p) ? " ✓" : ""), title: verifiee(p) ? "Dates vérifiées par un document officiel" : "" }));
   }
   b.onclick = () => aller(id);
   return b;
@@ -205,18 +209,30 @@ function grouper() {
   for (const [id, p] of Object.entries(P)) if (!p.vivant) (groupes[p.nom || "Nom inconnu"] ||= []).push(id);
   $("familles").replaceChildren(...Object.entries(groupes).sort(([a], [b]) => rang(a) - rang(b) || a.localeCompare(b, "fr")).map(([nom, ids]) =>
     el("section", {}, el("h2", {}, nom + " ", el("small", { textContent: ids.length > 1 ? `${ids.length} personnes` : "1 personne" })),
+      albums.some(a => a.famille === nom.toLowerCase()) && el("div", { className: "ajouts" }, ...albums.filter(a => a.famille === nom.toLowerCase()).map(lienAlbum)),
       el("div", { className: "grille" }, ...ids.sort(parNaissance).map(carte)))), vide);
 }
 
+const VUES = ["arbre", "familles", "guide", "taches", "comparer"];
 let vueActive = "arbre";
 function montrer(vue) {
   vueActive = vue;
-  for (const v of ["arbre", "familles", "comparer"]) {
+  for (const v of VUES) {
     $(v).hidden = v !== vue;
     $("vue-" + v).setAttribute("aria-pressed", v === vue);
   }
 }
-for (const v of ["arbre", "familles", "comparer"]) $("vue-" + v).onclick = () => { if (v === "comparer") clore(); montrer(v); };
+for (const v of VUES) $("vue-" + v).onclick = () => { if (v !== "arbre" && v !== "familles") clore(); montrer(v); if (v === "taches") chargerTaches(); };
+
+/* ---------- Guide ---------- */
+$("guide").append(el("div", { className: "guide" },
+  el("h2", { textContent: "Où chercher, et comment" }),
+  el("nav", {}, ...window.GUIDE.map((s, i) => el("button", { type: "button", textContent: s.titre.replace(/ \(.*/, ""), onclick: () => $("guide-" + i).scrollIntoView({ behavior: "smooth" }) }))),
+  ...window.GUIDE.map((s, i) => {
+    const ligne = l => l.texte.map(t => typeof t === "string" ? t : el("a", { href: t[1], textContent: t[0], target: "_blank", rel: "noopener" }));
+    return el("article", { id: "guide-" + i }, el("h3", { textContent: s.titre }), ...s.lignes.filter(l => !l.puce).map(l => el("p", {}, ...ligne(l))), el("ul", {}, ...s.lignes.filter(l => l.puce).map(l => el("li", {}, ...ligne(l)))));
+  }),
+  el("p", { className: "source", textContent: "Informations vérifiées en décembre 2026. Les archives ajoutent régulièrement de nouveaux registres." })));
 
 /* ---------- Filtres ---------- */
 let brancheActive = null;
@@ -318,6 +334,7 @@ function editer(id) {
     const v = brouillon.m[id]?.[c] ?? lireChamp(BASE.personnes[id], c);
     if (c === "vivant") i.checked = v === "oui"; else i.value = v;
     if (c.endsWith("date")) i.placeholder = "3 mai 1900, vers 1880…";
+    if (c.endsWith(".source")) i.placeholder = "Acte de la mairie de…, livret de famille…";
     if (c === "source") i.placeholder = "Souvenir, acte, livret de famille…";
     i.oninput = () => modifierChamp(id, c, c === "vivant" ? (i.checked ? "oui" : "") : i.value);
     return el("label", { className: c === "vivant" ? "case" : "" }, el("span", { textContent: CHAMPS[c] }), i);
@@ -327,13 +344,107 @@ function editer(id) {
   panneau(ajoute ? "Nouvelle personne" : nomComplet(p), couleur,
     ajoute && el("p", { className: "source", textContent: `${LIENS[ajoute.lien]} ${nomComplet(P[ajoute.de])}` }),
     ...Object.keys(CHAMPS).filter(c => ajoute || c !== "sexe" && c !== "vivant").map(champ),
+    ...verifierInsee(id),
     ...photosEditables(id),
     p.note && el("h3", { textContent: "Déjà dans l'arbre" }), p.note && el("p", { textContent: p.note }),
     el("h3", { textContent: "Ajouter un proche" }),
     el("div", { className: "ajouts" }, ...proches.filter(x => x[2]).map(([l, t]) => bouton(t, () => ajouter(l, id)))),
+    compte && !ajoute && bouton("Proposer une recherche sur cette personne", () => { tacheSur = id; clore(); montrer("taches"); chargerTaches(); }),
     bouton("Enregistrer et fermer", clore, "fort"),
     bouton(ajoute ? "Retirer cette personne" : "Annuler les changements de cette fiche", () => { annuler(id); ajoute ? clore() : editer(id); }, "leger"));
   ouverte = { id, etat: ajoute && !Object.keys(brouillon.m[id] || {}).some(c => c === "prenom") ? "" : empreinteDe() };
+}
+
+/* ---------- Fichier INSEE des décès ---------- */
+function verifierInsee(id) {
+  const resultat = el("div", { className: "insee" }); resultat.setAttribute("role", "status");
+  const jj = d => `${d.slice(6)}/${d.slice(4, 6)}/${d.slice(0, 4)}`, MOIS = "janvier février mars avril mai juin juillet août septembre octobre novembre décembre".split(" ");
+  // L'INSEE note 00 un jour ou un mois inconnu
+  const enClair = d => d && [+d.slice(6) === 1 ? "1er" : +d.slice(6) || "", MOIS[+d.slice(4, 6) - 1] || "", d.slice(0, 4)].filter(Boolean).join(" ");
+  const endroit = e => e.lieu ? e.lieu + (e.pays && e.pays !== "France" ? ", " + e.pays : e.departement ? ` (${e.departement})` : "") : "";
+  const enNombres = t => { const m = t.match(/^(\d{1,2})(?:er)? (\S+) (\d{4})$/), k = m && MOIS.indexOf(m[2].toLowerCase()); return m && k >= 0 ? `${m[1].padStart(2, "0")}/${String(k + 1).padStart(2, "0")}/${m[3]}` : t.match(/^\d{4}$/)?.[0] || t.match(/^\d{2}\/\d{2}\/\d{4}$/)?.[0] || ""; };
+  const lancer = async () => {
+    const p = P[id];
+    if (!RELAIS) return resultat.replaceChildren(el("p", { textContent: "Aperçu : la recherche sera active sur le site." }));
+    if (!p.nom) return resultat.replaceChildren(el("p", { textContent: "Indiquez d'abord le nom de famille." }));
+    b.disabled = true; resultat.replaceChildren(el("p", { textContent: "Recherche…" }));
+    try {
+      await ouvrirEspace();
+      const { personnes } = await appelRelais("POST", "/insee", { nom: p.nom, prenom: (p.prenom || "").split(/[ ,(]/)[0], naissance: enNombres(p.naissance?.date || "") });
+      if (!personnes.length) return resultat.replaceChildren(el("p", { textContent: "Personne ne correspond. Le décès est peut-être antérieur à 1970 ou à l'étranger, ou le nom est écrit autrement." }));
+      resultat.replaceChildren(el("p", { textContent: personnes.length > 1 ? `${personnes.length} personnes possibles. Comparez la date et le lieu de naissance.` : "Une personne trouvée. Comparez la date et le lieu de naissance." }),
+        ...personnes.map(x => {
+          const connu = p.deces?.date && p.deces.date === enClair(x.deces.date);
+          return el("div", { className: "photo" }, el("strong", { textContent: `${x.prenom} ${x.nom}` }),
+            el("p", { textContent: `Naissance : ${[enClair(x.naissance.date), endroit(x.naissance)].filter(Boolean).join(", ")}` }), el("p", { textContent: `Décès : ${[enClair(x.deces.date), endroit(x.deces)].filter(Boolean).join(", ")}` }),
+            connu ? el("p", { className: "source", textContent: "Déjà dans l'arbre, avec la même date de décès." })
+              : bouton("C'est cette personne", () => {
+                  const poser = (c, v) => { if (v) modifierChamp(id, c, v); };
+                  poser("deces.date", enClair(x.deces.date)); poser("deces.lieu", endroit(x.deces));
+                  if (!P[id].naissance?.date) poser("naissance.date", enClair(x.naissance.date));
+                  if (!P[id].naissance?.lieu) poser("naissance.lieu", endroit(x.naissance));
+                  const insee = "Fichier INSEE des personnes décédées (matchID)";
+                  poser("deces.source", insee);
+                  // La naissance n'est confirmée que si les deux dates sont les mêmes
+                  if (P[id].naissance?.date === enClair(x.naissance.date)) poser("naissance.source", insee);
+                  const o = ouverte; ouverte = null; editer(id); ouverte = o;
+                }));
+        }));
+    } catch (e) { resultat.replaceChildren(el("p", { textContent: e.statut ? e.message : "Connexion impossible pour le moment." })); }
+    finally { b.disabled = false; }
+  };
+  const b = bouton("Vérifier dans le fichier INSEE", lancer);
+  return [el("h3", { textContent: "Décès depuis 1970" }), el("div", { className: "ajouts" }, b), el("p", { className: "source", textContent: "Le nom et la date de naissance sont envoyés au service matchID." }), resultat];
+}
+
+/* ---------- Tâches partagées ---------- */
+let taches = null, tacheSur = "";
+function chargerTaches() {
+  if (!taches) $("taches").replaceChildren(el("div", { className: "guide" }, el("p", { textContent: "Chargement…" })));
+  agirTaches("GET", "/taches");
+}
+async function agirTaches(methode, chemin, corps) {
+  try { ({ taches, albums } = await appelRelais(methode, chemin, corps)); dessinerTaches(); grouper(); filtrer(); }
+  catch (e) {
+    const m = el("p", { className: "alerte", textContent: e.statut ? e.message : "Connexion impossible pour le moment." });
+    if (e.statut === 409) { await agirTaches("GET", "/taches"); $("taches").firstChild.prepend(m); }
+    else if (taches) $("taches").firstChild.prepend(m); else $("taches").replaceChildren(el("div", { className: "guide" }, m));
+  }
+}
+const lienAlbum = a => el("a", { className: "bouton", href: a.adresse, target: "_blank", rel: "noopener noreferrer", textContent: a.titre });
+function sectionAlbums() {
+  const titre = el("input", { type: "text", id: "album-titre", maxLength: 120, placeholder: "Vacances à Albepierre" }), adresse = el("input", { type: "text", id: "album-adresse", required: true, placeholder: "https://photos.app.goo.gl/…", inputMode: "url" });
+  const famille = el("select", { id: "album-famille" }, ...Object.entries(BRANCHES).map(([v, t]) => el("option", { value: v, textContent: t })), el("option", { value: "", textContent: "Toute la famille" }));
+  return [el("h3", { textContent: "Albums photo partagés" }),
+    ...albums.map(a => el("div", { className: "tache" }, el("div", { className: "ajouts" }, lienAlbum(a), a.creee && confirmer("Retirer", () => agirTaches("POST", "/albums/" + a.id, {}))),
+      el("p", { className: "source", textContent: `${BRANCHES[a.famille] || "Toute la famille"}, ajouté par ${a.creee ? "vous" : a.auteur_nom}` }))),
+    el("details", {}, el("summary", { textContent: "Ajouter un album Google Photos" }), el("div", { className: "corps" }, el("form", { onsubmit: ev => { ev.preventDefault(); agirTaches("POST", "/albums", { titre: titre.value, famille: famille.value, adresse: adresse.value }); } },
+      el("p", { textContent: "Dans Google Photos, ouvrez l'album, touchez Partager, puis copiez le lien." }),
+      el("label", {}, el("span", { textContent: "Lien de l'album" }), adresse), el("label", {}, el("span", { textContent: "Titre" }), titre), el("label", {}, el("span", { textContent: "Famille" }), famille),
+      el("p", { className: "source", textContent: "Le lien n'est montré qu'à l'équipe, mais toute personne qui le reçoit peut ouvrir l'album." }), el("button", { className: "fort", textContent: "Ajouter l'album" }))))];
+}
+function dessinerTaches() {
+  const sur = el("select", { id: "tache-personne" }, el("option", { value: "", textContent: "Personne en particulier" }),
+    ...Object.keys(BASE.personnes).filter(i => !BASE.personnes[i].vivant).sort((a, b) => nomComplet(BASE.personnes[a]).localeCompare(nomComplet(BASE.personnes[b]), "fr")).map(i => el("option", { value: i, textContent: nomComplet(BASE.personnes[i]) })));
+  sur.value = tacheSur;
+  const titre = el("input", { type: "text", id: "tache-titre", required: true, maxLength: 200, placeholder: "Trouver l'acte de naissance de…" }), detail = el("textarea", { id: "tache-detail", rows: 3, maxLength: 2000 });
+  const f = el("form", { onsubmit: ev => { ev.preventDefault(); tacheSur = ""; agirTaches("POST", "/taches", { titre: titre.value, detail: detail.value, personne: sur.value }); } },
+    el("label", {}, el("span", { textContent: "Que faut-il trouver ?" }), titre), el("label", {}, el("span", { textContent: "Sur qui ?" }), sur), el("label", {}, el("span", { textContent: "Précisions (facultatif)" }), detail),
+    el("p", { className: "source", textContent: "Visible par toute l'équipe. N'écrivez rien sur une personne vivante." }), el("button", { className: "fort", textContent: "Ajouter la tâche" }));
+  const agir = (t, action, plus) => agirTaches("POST", "/taches/" + t.id, { action, ...plus });
+  const fiche = t => {
+    const resultat = el("textarea", { rows: 3, maxLength: 2000 }), fin = el("div", { hidden: true }, el("label", {}, el("span", { textContent: "Qu'avez-vous trouvé ? (même si c'est rien)" }), resultat), bouton("Terminer la tâche", () => agir(t, "terminer", { resultat: resultat.value }), "fort"));
+    return el("article", { className: "tache" }, el("h4", { textContent: t.titre }), t.detail && el("p", { textContent: t.detail }), t.resultat && el("p", { textContent: "Résultat : " + t.resultat }),
+      el("p", { className: "source", textContent: [t.responsable_nom && (t.statut === "faite" ? "Faite par " : "Suivie par ") + (t.miennes ? "vous" : t.responsable_nom), t.auteur_nom && "ajoutée par " + (t.creee ? "vous" : t.auteur_nom)].filter(Boolean).join(", ") }),
+      el("div", { className: "ajouts" }, t.statut === "a-faire" && bouton("Je m'en occupe", () => agir(t, "prendre")), t.statut !== "faite" && (t.miennes || t.statut === "a-faire") && bouton("C'est fait", () => { fin.hidden = false; resultat.focus(); }),
+        t.statut === "en-cours" && t.miennes && bouton("Laisser à quelqu'un d'autre", () => agir(t, "laisser")), t.statut === "faite" && bouton("Rouvrir", () => agir(t, "rouvrir")),
+        BASE.personnes[t.personne] && !BASE.personnes[t.personne].vivant && bouton("Voir " + nomComplet(BASE.personnes[t.personne]), () => { montrer("arbre"); aller(t.personne); }), t.creee && confirmer("Supprimer", () => agir(t, "supprimer"))), fin);
+  };
+  const groupe = (nom, l) => l.length ? [el("h3", { textContent: `${nom} (${l.length})` }), ...l.map(fiche)] : [];
+  $("taches").replaceChildren(el("div", { className: "guide" }, el("h2", { textContent: "Les recherches à se partager" }),
+    ...groupe("En cours", taches.filter(t => t.statut === "en-cours")), ...groupe("À faire", taches.filter(t => t.statut === "a-faire")),
+    el("details", { open: !!tacheSur }, el("summary", { textContent: "Ajouter une tâche" }), el("div", { className: "corps" }, f)), ...groupe("Faites", taches.filter(t => t.statut === "faite")), ...sectionAlbums()));
+  if (tacheSur) { titre.focus(); $("taches").querySelector("details").scrollIntoView(); }
 }
 
 function photosEditables(id) {
@@ -473,6 +584,8 @@ signaler = (etat, detail) => {
 function barre() {
   const n = nombre(), b = $("barre"), reprise = !apres && !relecture && n;
   $("contribuer").hidden = apres;
+  $("vue-taches").hidden = !compte;
+  if (!compte && vueActive === "taches") montrer("arbre");
   $("contribuer").textContent = reprise ? "Reprendre ma contribution" : "Contribuer";
   b.hidden = !apres;
   if (!apres) return;
@@ -513,7 +626,7 @@ function ouvrir(id) {
     if (p.usuel) bandeau.append(para(`État civil : ${p.prenom}`));
     if (p.metier) bandeau.append(para(p.metier));
     for (const [titre, ev] of [["Naissance", p.naissance], ["Décès", p.deces]])
-      if (ev) bloc(titre, para(lieuDate(ev)), para(ev.note), para(ev.source && "Source : " + ev.source, "source"));
+      if (ev) bloc(titre, para(lieuDate(ev)), ev.verifie && el("p", { className: "verifie", textContent: "✓ Vérifié" }), para(ev.note), para(ev.source && "Source : " + ev.source, "source"));
     bloc("Résidence", para(p.residence));
   }
   for (const u of unions[id] || []) if (F[u].mariage) bloc("Mariage", para(lieuDate(F[u].mariage)));
@@ -564,5 +677,5 @@ zoomer(innerWidth > 800 ? Math.max(.6, Math.min(1, defile.clientWidth / large)) 
 centrer(racine);
 if (innerWidth <= 800) defile.scrollLeft = 0;
 if (relecture) montrer("comparer"); else suivreLien();
-connecter().then(change => { if (change) { $("fiche").hidden = true; ouverte = null; actualiser(); } });
+connecter().then(change => { if (change) { $("fiche").hidden = true; ouverte = null; actualiser(); if (!apres || vueActive !== "taches") appelRelais("GET", "/taches").then(o => { ({ taches, albums } = o); grouper(); filtrer(); }, () => {}); } });
 }

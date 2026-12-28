@@ -8,8 +8,8 @@ const CLE = "arbre-brouillon", CLE_LIEN = "arbre-lien", CLE_MODE = "arbre-mode";
 const RELAIS = "https://relais-genealogie.papapel.workers.dev"; // vide : le brouillon reste dans le navigateur
 const CHAMPS = {
   prenom: "Prénom", nom: "Nom de famille", sexe: "Sexe", vivant: "Personne vivante",
-  "naissance.date": "Date de naissance", "naissance.lieu": "Lieu de naissance",
-  "deces.date": "Date de décès", "deces.lieu": "Lieu de décès", metier: "Métier",
+  "naissance.date": "Date de naissance", "naissance.lieu": "Lieu de naissance", "naissance.source": "Source de la naissance",
+  "deces.date": "Date de décès", "deces.lieu": "Lieu de décès", "deces.source": "Source du décès", metier: "Métier",
   ajout: "Souvenir ou remarque à ajouter", source: "D'où vient cette information ?"
 };
 const PHOTOS_MAX = 30; // par contribution
@@ -225,6 +225,10 @@ function appliquer() {
         if (y === "date") p[x].annee = +(v.match(/\b(1[4-9]|20)\d\d\b/)?.[0] || 0) || undefined;
       } else p[x] = v;
       if (c === "prenom") delete p.usuel;
+    }
+    for (const x of ["naissance", "deces"]) if (p[x]) {
+      if (champs[x + ".date"] !== undefined && champs[x + ".source"] === undefined) delete p[x].source;
+      p[x].verifie = !!p[x].date && /insee|\bactes?\b|état civil|livret de famille|registre/i.test(p[x].source || "");
     }
     for (const x of ["naissance", "deces"]) if (p[x] && !p[x].date && !p[x].lieu) delete p[x];
   }

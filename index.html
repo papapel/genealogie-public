@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <title>Familles Vialletelle et Buntschu</title>
 <meta name="claude:search" content="Arbre généalogique interactif de la famille Vialletelle et Buntschu. On fait défiler sept générations et on ouvre la fiche d'une personne. Le mode contribution laisse modifier sa copie de l'arbre, la comparer à l'arbre officiel et demander sa validation.">
-<link rel="stylesheet" href="style.css?v=0d070ffa96">
+<link rel="stylesheet" href="style.css?v=c25f0b5bcc">
 </head>
 <body>
 <header>
@@ -15,6 +15,8 @@
     <div class="vues" role="group" aria-label="Affichage">
       <button id="vue-arbre" aria-pressed="true">Arbre</button>
       <button id="vue-familles" aria-pressed="false">Par famille</button>
+      <button id="vue-guide" aria-pressed="false">Guide</button>
+      <button id="vue-taches" aria-pressed="false" hidden>Équipe</button>
       <button id="vue-comparer" aria-pressed="false" hidden>Comparer</button>
     </div>
     <input id="recherche" type="search" placeholder="Nom, lieu, année" aria-label="Rechercher une personne" autocomplete="off">
@@ -34,11 +36,14 @@
   </section>
   <section id="familles" aria-label="Personnes par famille" hidden></section>
   <section id="comparer" aria-label="Comparer avec l'arbre officiel" hidden></section>
+  <section id="guide" aria-label="Guide de recherche" hidden></section>
+  <section id="taches" aria-label="Tâches partagées" hidden></section>
   <aside id="fiche" aria-label="Fiche de la personne" tabindex="-1" hidden></aside>
 </main>
 <dialog id="visionneuse" aria-label="Photo agrandie"></dialog>
-<script src="donnees.js?v=0d070ffa96"></script>
-<script src="modele.js?v=0d070ffa96"></script>
-<script src="rendu.js?v=0d070ffa96"></script>
+<script src="donnees.js?v=c25f0b5bcc"></script>
+<script src="guide.js?v=c25f0b5bcc"></script>
+<script src="modele.js?v=c25f0b5bcc"></script>
+<script src="rendu.js?v=c25f0b5bcc"></script>
 </body>
 </html>

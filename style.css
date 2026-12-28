@@ -75,6 +75,24 @@ main{flex:1;display:flex;min-height:0;position:relative}
 .corps ul{list-style:none;margin:0;padding:0}
 .corps li button{border:0;background:none;padding:10px 0;min-height:44px;text-align:left;text-decoration:underline;text-underline-offset:3px}
 .photo .leger{border:0;min-height:44px}
+#guide,#taches{flex:1;overflow:auto;padding:24px 20px 60px}
+.guide{max-width:760px;margin:auto}
+.guide h2{font:600 clamp(26px,3vw,34px)/1.12 "Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;margin:0 0 14px}
+.guide h3{font:600 22px/1.2 "Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;margin:34px 0 8px}
+.guide h4{margin:0 0 4px;font-size:17px;line-height:1.3}
+.guide p{margin:4px 0}.guide a{color:inherit;font-weight:600}
+.guide .corps input[type=text],.guide .corps select{width:100%}
+.guide ul{margin:6px 0;padding-left:20px}.guide li{margin:6px 0}
+.guide nav{display:flex;flex-wrap:wrap;gap:8px}
+.guide nav button{border:0;background:var(--champ);border-radius:10px;min-height:44px;padding:0 14px}
+.guide .source{color:var(--doux);font-size:14px}
+.guide summary{min-height:48px;display:flex;align-items:center;font-weight:600;cursor:pointer;margin-top:24px;text-decoration:underline;text-underline-offset:3px}
+.guide .corps{padding:0 0 10px}
+.tache{background:var(--carte);border:1px solid var(--trait);border-radius:12px;padding:14px 16px;margin:10px 0;overflow-wrap:anywhere}
+.tache .ajouts button{background:var(--fond);border:1px solid var(--trait)}
+.tache textarea{width:100%;border:1px solid var(--doux);background:var(--fond);border-radius:8px;padding:9px 12px}
+.tache label span{display:block;font-weight:600;margin:10px 0 4px}.tache .fort{margin-top:10px}
+.tache .leger{text-decoration:underline}
 .envoi{border-top:1px solid var(--trait);padding:6px 0}
 .envoi summary{min-height:44px;display:flex;gap:6px;align-items:center;cursor:pointer;flex-wrap:wrap}
 .envoi .detail{padding-left:16px;font-size:15px}
@@ -116,6 +134,7 @@ form .fort{margin-top:18px}.fort:disabled{opacity:.45;cursor:default}
 .corps .alerte{margin-top:10px;font-weight:600}
 .corps .case span{font-weight:400;font-size:15px}
 .corps details{margin-top:20px}.changement{margin-top:18px}
+.verifie{color:#48662f;font-weight:600}
 .ajouts a.bouton{display:inline-flex;align-items:center;background:var(--champ);border-radius:10px;min-height:44px;padding:0 14px;color:inherit;text-decoration:none}
 .corps form .fort,.corps>.fort{margin-top:18px}
 #barre{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:12px 20px;background:var(--encre);color:var(--fond)}
@@ -152,7 +171,8 @@ form .fort{margin-top:18px}.fort:disabled{opacity:.45;cursor:default}
   #barre>div{flex-basis:100%}
   #barre .fort{flex:1;order:-1;flex-basis:100%}
   #barre>div{order:-2}
-  .vues button{padding:0 11px}
+  .vues{flex:1 1 100%;overflow-x:auto}
+  .vues button{padding:0 12px;flex:none}
   #comparer{padding-inline:16px}
   #fiche{position:absolute;inset:auto 0 0;width:auto;max-height:72%;border:0;border-top:1px solid var(--trait);border-radius:16px 16px 0 0;box-shadow:0 -8px 30px #0004}
 }
