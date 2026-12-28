@@ -261,6 +261,12 @@ window.GUIDE = [
    {
     "puce": true,
     "texte": [
+     "Pour un lieu, donnez toujours le département ou le pays : il existe plusieurs Saint-Michel et plusieurs Charroux."
+    ]
+   },
+   {
+    "puce": true,
+    "texte": [
      "Prenez l'acte en photo et ajoutez-le à la fiche."
     ]
    },

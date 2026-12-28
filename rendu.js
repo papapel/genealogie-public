@@ -490,6 +490,24 @@ function panneau(titre, classe, ...contenu) {
   $("fiche").hidden = false; $("fiche").scrollTop = 0; $("fiche").focus({ preventScroll: true });
 }
 
+// Un lieu se choisit dans la liste des communes, pour que le département soit toujours là
+function champLieu(c, i) {
+  const liste = el("datalist", { id: i.id + "-liste" }), aide = el("p", { className: "source aide" }), modifier = i.oninput;
+  i.setAttribute("list", liste.id); i.placeholder = "Commune, département ou pays";
+  const conseiller = () => { aide.textContent = lieuPrecis(i.value.trim()) ? "" : "Précisez le département ou le pays : plusieurs communes portent parfois le même nom."; };
+  let attente;
+  i.oninput = () => {
+    modifier(); conseiller(); clearTimeout(attente);
+    attente = setTimeout(async () => {
+      const debut = i.value;
+      const trouvees = await communes(debut).catch(() => []); // sans réseau, la saisie libre reste possible
+      if (i.value === debut) liste.replaceChildren(...trouvees.map(value => el("option", { value })));
+    }, 300);
+  };
+  conseiller();
+  return el("div", {}, el("label", {}, el("span", { textContent: CHAMPS[c] }), i), liste, aide);
+}
+
 function editer(id) {
   const p = P[id], ajoute = brouillon.a.find(x => x.id === id), couleur = p.branche ? "b-" + p.branche : "neutre";
   const champ = c => {
@@ -503,6 +521,7 @@ function editer(id) {
     if (c.endsWith(".source")) i.placeholder = "Acte de la mairie de…, livret de famille…";
     if (c === "source") i.placeholder = "Souvenir, acte, livret de famille…";
     i.oninput = () => modifierChamp(id, c, c === "vivant" ? (i.checked ? "oui" : "") : i.value);
+    if (c.endsWith(".lieu")) return champLieu(c, i);
     return el("label", { className: c === "vivant" ? "case" : "" }, el("span", { textContent: CHAMPS[c] }), i);
   };
   const f = F[familleDe[id]];
@@ -527,7 +546,12 @@ function verifierInsee(id) {
   const jj = d => `${d.slice(6)}/${d.slice(4, 6)}/${d.slice(0, 4)}`, MOIS = "janvier février mars avril mai juin juillet août septembre octobre novembre décembre".split(" ");
   // L'INSEE note 00 un jour ou un mois inconnu
   const enClair = d => d && [+d.slice(6) === 1 ? "1er" : +d.slice(6) || "", MOIS[+d.slice(4, 6) - 1] || "", d.slice(0, 4)].filter(Boolean).join(" ");
-  const endroit = e => e.lieu ? e.lieu + (e.pays && e.pays !== "France" ? ", " + e.pays : e.departement ? ` (${e.departement})` : "") : "";
+  const ROMAINS = "I II III IV V VI VII VIII IX X XI XII XIII XIV XV XVI XVII XVIII XIX XX".split(" ");
+  const endroit = e => {
+    const a = e.lieu.match(/^Paris (\d+)/);
+    if (a || e.lieu === "Paris") return a ? `Paris ${ROMAINS[a[1] - 1]}${a[1] === "1" ? "er" : "e"}` : "Paris";
+    return e.lieu && [e.lieu, e.pays && e.pays !== "France" ? e.pays : DEPARTEMENTS[e.departement]].filter(Boolean).join(", ");
+  };
   const enNombres = t => { const m = t.match(/^(\d{1,2})(?:er)? (\S+) (\d{4})$/), k = m && MOIS.indexOf(m[2].toLowerCase()); return m && k >= 0 ? `${m[1].padStart(2, "0")}/${String(k + 1).padStart(2, "0")}/${m[3]}` : t.match(/^\d{4}$/)?.[0] || t.match(/^\d{2}\/\d{2}\/\d{4}$/)?.[0] || ""; };
   const lancer = async () => {
     const p = P[id];
@@ -702,7 +726,12 @@ function validation() {
     } catch (e) { etat.textContent = e.statut === undefined ? "Connexion impossible. Réessayez dans un instant." : e.message; envoi.disabled = false; }
   };
   const n = nombre();
-  panneau("Demander la validation", "neutre", el("p", { textContent: `${n > 1 ? n + " fiches ont" : "Une fiche a"} changé. Dites-nous qui vous êtes : votre contribution sera relue avant d'entrer dans l'arbre.` }), f);
+  panneau("Demander la validation", "neutre", el("p", { textContent: `${n > 1 ? n + " fiches ont" : "Une fiche a"} changé. Dites-nous qui vous êtes : votre contribution sera relue avant d'entrer dans l'arbre.` }), aPreciser(), f);
+}
+function aPreciser() {
+  const l = lieuxAPreciser();
+  return l.length > 0 && el("div", { className: "photo" }, el("strong", { textContent: "Des lieux à préciser" }), el("p", { textContent: "Il manque le département ou le pays. Si vous ne le connaissez pas, vous pouvez envoyer quand même." }),
+    el("div", { className: "ajouts" }, ...l.map(x => bouton(`${x.lieu} (${nomComplet(P[x.id])})`, () => { montrer("arbre"); aller(x.id); }))));
 }
 function autreAppareil() {
   if (!lien) return [el("p", { textContent: "Votre travail est gardé sur cet appareil." })];

@@ -543,7 +543,7 @@ window.ARBRE = {
    "deces": {
     "date": "17 février 2025",
     "annee": 2025,
-    "lieu": "Saint-Michel",
+    "lieu": "Saint-Michel, Charente",
     "source": "Fichier INSEE des personnes décédées (matchID)",
     "verifie": true
    },
@@ -563,7 +563,7 @@ window.ARBRE = {
    "deces": {
     "date": "28 février 2018",
     "annee": 2018,
-    "lieu": "Clohars-Carnoët",
+    "lieu": "Clohars-Carnoët, Finistère",
     "source": "Fichier INSEE des personnes décédées (matchID)",
     "verifie": true
    },
@@ -769,7 +769,7 @@ window.ARBRE = {
    46.2137,
    3.1113
   ],
-  "Clohars-Carnoët": [
+  "Clohars-Carnoët, Finistère": [
    47.7943,
    -3.5671
   ],
@@ -825,6 +825,10 @@ window.ARBRE = {
   "Saint-Avold, Moselle": [
    49.1299,
    6.7151
+  ],
+  "Saint-Michel, Charente": [
+   45.6403,
+   0.1101
   ],
   "Taxat-Senat, Allier": [
    46.2069,

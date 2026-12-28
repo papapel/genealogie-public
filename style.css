@@ -176,6 +176,8 @@ form .fort{margin-top:18px}.fort:disabled{opacity:.45;cursor:default}
 .corps .alerte{margin-top:10px;font-weight:600}
 .corps .case span{font-weight:400;font-size:15px}
 .corps details{margin-top:20px}.changement{margin-top:18px}
+.corps .aide:empty{display:none}
+.corps .aide{margin-top:4px;color:#8a3f22}
 .verifie{color:#48662f;font-weight:600}
 .ajouts a.bouton{display:inline-flex;align-items:center;background:var(--champ);border-radius:10px;min-height:44px;padding:0 14px;color:inherit;text-decoration:none}
 .corps form .fort,.corps>.fort{margin-top:18px}
