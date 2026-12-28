@@ -27,9 +27,12 @@ async function communes(debut) {
   }
   return connues.get(nom);
 }
+// Formats que tous les téléphones récents savent lire, reconnus à leurs premiers octets
+const SONS = { m4a: "audio/mp4", mp3: "audio/mpeg", aac: "audio/aac", ogg: "audio/ogg", wav: "audio/wav", webm: "audio/webm" };
+const AUDIO_MAX = 24_000_000, PARTIE = 1_200_000; // PARTIE est un multiple de 3 : les morceaux de base64 se recollent
 const PHOTOS_MAX = 30; // par contribution
 const LIENS = { pere: "père de", mere: "mère de", conjoint: "conjoint de", enfant: "enfant de", fratrie: "frère ou sœur de" };
-const neuf = () => ({ a: [], m: {}, p: [], u: {}, auteur: "" });
+const neuf = () => ({ a: [], m: {}, p: [], s: [], u: {}, auteur: "" });
 const lireChamp = (p, c) => { const [x, y] = c.split("."); return (y ? p?.[x]?.[y] : p?.[x]) || ""; };
 
 // Un brouillon peut venir d'un lien reçu : ne garder que ce qui a la forme attendue
@@ -48,6 +51,9 @@ function verifier(o) {
   for (const x of Array.isArray(o?.p) ? o.p.slice(0, PHOTOS_MAX) : [])
     if (/^[0-9a-f]{32}$/.test(x?.id) && connus.has(x.de) && !b.p.some(y => y.id === x.id))
       b.p.push({ id: x.id, de: x.de, legende: String(x.legende ?? "").slice(0, 500), date: String(x.date ?? "").slice(0, 100), principale: x.principale === true, publiable: x.publiable === true });
+  for (const x of Array.isArray(o?.s) ? o.s.slice(0, 10) : [])
+    if (/^[0-9a-f]{32}$/.test(x?.id) && connus.has(x.de) && Object.hasOwn(SONS, x.ext) && Number.isInteger(x.parties) && x.parties > 0 && x.parties <= 20 && Number.isInteger(x.taille) && !b.s.some(y => y.id === x.id))
+      b.s.push({ id: x.id, de: x.de, ext: x.ext, taille: x.taille, parties: x.parties, titre: String(x.titre ?? "").slice(0, 300), qui: String(x.qui ?? "").slice(0, 200), accord: x.accord === true });
   for (const [k, champs] of Object.entries(o?.u || {}).slice(0, 200)) {
     const [x, y, ...reste] = k.split("+");
     if (reste.length || x === y || !connus.has(x) || !connus.has(y) || k !== cleCouple(x, y)) continue;
@@ -56,7 +62,7 @@ function verifier(o) {
   }
   return b;
 }
-const touches = () => [...new Set([...brouillon.a.map(x => x.id), ...Object.keys(brouillon.m), ...brouillon.p.map(x => x.de), ...Object.keys(brouillon.u).map(k => k.split("+")[0])])];
+const touches = () => [...new Set([...brouillon.a.map(x => x.id), ...Object.keys(brouillon.m), ...brouillon.p.map(x => x.de), ...brouillon.s.map(x => x.de), ...Object.keys(brouillon.u).map(k => k.split("+")[0])])];
 const cleCouple = (a, b) => [a, b].sort().join("+");
 const familleDuCouple = (familles, k) => { const [a, b] = k.split("+"); return Object.values(familles).find(f => f.pere === a && f.mere === b || f.pere === b && f.mere === a); };
 const CHAMPS_MARIAGE = { date: "Date du mariage", lieu: "Lieu du mariage", source: "Source du mariage" };
@@ -90,7 +96,7 @@ const ecrireStock = (c, v) => { try { v ? localStorage.setItem(c, v) : localStor
 async function appelRelais(methode, chemin, corps) {
   const binaire = corps instanceof Blob;
   const r = await fetch(RELAIS + chemin, { method: methode, body: binaire ? corps : corps && JSON.stringify(corps),
-    headers: { ...(corps && { "Content-Type": binaire ? "image/jpeg" : "application/json" }), ...(lien && { Authorization: "Bearer " + lien }) } });
+    headers: { ...(corps && { "Content-Type": binaire ? corps.type : "application/json" }), ...(lien && { Authorization: "Bearer " + lien }) } });
   const o = await r.json();
   if (!r.ok) throw Object.assign(new Error(o.erreur), { statut: r.status, reponse: o });
   return o;
@@ -110,7 +116,7 @@ async function connecter() {
     const enAttente = o.statut !== "acceptee" && lireStock(CLE + "-attente") === "oui", local = touches().length;
     if (o.statut === "acceptee") ecrireStock(CLE + "-attente", "");
     // Travail local non envoyé, alors que la version en ligne a avancé : la personne choisit
-    if (o.brouillon && enAttente && local && lireStock(CLE + "-version") !== String(o.version)) { signaler("conflit", o); return true; }
+    if (o.brouillon && enAttente && local && lireStock(CLE + "-version") !== String(o.version) && !estNotreEnvoi(o.brouillon)) { signaler("conflit", o); return true; }
     if (o.brouillon && !(enAttente && local)) { brouillon = verifier(o.brouillon); ecrireStock(CLE, JSON.stringify(brouillon)); }
     if (local && (enAttente || !o.brouillon)) planifier(0); // travail commencé avant la connexion ou hors ligne
     else { ecrireStock(CLE + "-attente", ""); ecrireStock(CLE + "-version", String(version)); signaler("enregistre", o.maj); }
@@ -122,8 +128,8 @@ async function connecter() {
 }
 function deconnecter() {
   clearTimeout(minuterie);
-  for (const c of [CLE_LIEN, CLE_MODE, CLE, CLE + "-attente", CLE + "-version"]) ecrireStock(c, "");
-  lien = ""; compte = null; version = 0; brouillon = neuf(); nomsPrives = {};
+  for (const c of [CLE_LIEN, CLE_MODE, CLE, CLE + "-attente", CLE + "-version", CLE + "-envoye"]) ecrireStock(c, "");
+  lien = ""; compte = null; version = 0; brouillon = neuf(); nomsPrives = {}; souvenirs = {};
 }
 function planifier(delai = 1500) {
   if (!RELAIS) return;
@@ -167,6 +173,53 @@ async function ajouterPhoto(fichier, de) {
   brouillon.p.push({ id, de, legende: "", date: "", principale: !P[de].photos?.some(x => x.principale) && !brouillon.p.some(x => x.de === de && x.principale), publiable: false });
   enregistrer();
 }
+/* ---------- Souvenirs audio : envoyés en parties, gardés par le relais ---------- */
+function formatSon(o) {
+  const t = (i, n) => String.fromCharCode(...o.slice(i, i + n));
+  if (t(4, 4) === "ftyp") return "m4a";
+  if (t(0, 3) === "ID3") return "mp3";
+  if (t(0, 4) === "OggS") return "ogg";
+  if (t(0, 4) === "RIFF" && t(8, 4) === "WAVE") return "wav";
+  if (o[0] === 0x1a && o[1] === 0x45 && o[2] === 0xdf && o[3] === 0xa3) return "webm";
+  if (o[0] === 0xff && (o[1] & 0xf6) === 0xf0) return "aac";
+  if (o[0] === 0xff && (o[1] & 0xe6) === 0xe2) return "mp3";
+  return "";
+}
+const enBase64 = b => new Promise((f, r) => { const l = new FileReader(); l.onload = () => f(l.result.slice(l.result.indexOf(",") + 1)); l.onerror = r; l.readAsDataURL(b); });
+async function ajouterAudio(fichier, de, avancement) {
+  if (brouillon.s.length >= 10) throw new Error("Une contribution contient au plus 10 enregistrements. Demandez la validation, puis continuez.");
+  if (fichier.size > AUDIO_MAX) throw new Error(`Ce fichier est trop lourd (${Math.round(fichier.size / 1e6)} Mo, 24 au maximum). Coupez-le en plusieurs parties, ou enregistrez-le en m4a ou en mp3.`);
+  const ext = formatSon(new Uint8Array(await fichier.slice(0, 16).arrayBuffer()));
+  if (!ext) throw new Error("Ce format n'est pas reconnu. Utilisez un fichier m4a, mp3, aac, ogg, wav ou webm.");
+  const id = [...crypto.getRandomValues(new Uint8Array(16))].map(o => o.toString(16).padStart(2, "0")).join(""), parties = Math.ceil(fichier.size / PARTIE);
+  if (RELAIS) try {
+    await ouvrirEspace();
+    for (let n = 0; n < parties; n++) {
+      avancement(Math.round(100 * n / parties));
+      await appelRelais("POST", `/audio/${id}/${n}`, new Blob([await enBase64(fichier.slice(n * PARTIE, (n + 1) * PARTIE))], { type: "text/plain" }));
+    }
+  } catch (e) { throw e.statut ? e : new Error("L'envoi s'est interrompu. Vérifiez la connexion, puis recommencez."); }
+  apercus.set(id, URL.createObjectURL(fichier.slice(0, fichier.size, SONS[ext])));
+  brouillon.s.push({ id, de, ext, taille: fichier.size, parties, titre: "", qui: "", accord: false });
+  enregistrer();
+}
+async function adresseAudio(x) {
+  if (apercus.has(x.id || x.fichier)) return apercus.get(x.id || x.fichier);
+  const entete = { headers: { Authorization: "Bearer " + lien } }, garder = b => { const a = URL.createObjectURL(b); apercus.set(x.id || x.fichier, a); return a; };
+  if (x.fichier) { // souvenir déjà dans l'arbre
+    const r = await fetch(`${RELAIS}/souvenir/${x.fichier}`, entete);
+    if (!r.ok) throw new Error();
+    return garder((await r.blob()).slice(0, undefined, SONS[x.fichier.split(".")[1]]));
+  }
+  const morceaux = [];
+  for (let n = 0; n < x.parties; n++) {
+    const r = await fetch(`${RELAIS}/audio/${x.id}/${n}`, entete);
+    if (!r.ok) throw new Error();
+    morceaux.push(Uint8Array.from(atob(await r.text()), c => c.charCodeAt(0)));
+  }
+  return garder(new Blob(morceaux, { type: SONS[x.ext] }));
+}
+
 // Adresse affichable, ou "" si l'image n'est pas accessible ici
 async function adressePhoto(x) {
   if (!x.brouillon) return `photos/${x.id}.jpg`;
@@ -179,17 +232,22 @@ async function adressePhoto(x) {
   return apercus.get(x.id) || "";
 }
 
+// Page fermée pendant un envoi : le relais l'a reçu sans que nous le sachions. Ce n'est pas un autre appareil.
+const estNotreEnvoi = distant => !!distant && JSON.stringify(distant) === lireStock(CLE + "-envoye");
 async function synchroniser() {
   if (enCoursDenvoi) { aRenvoyer = true; return; }
   enCoursDenvoi = true;
+  const avant = lireStock(CLE + "-envoye");
   try {
     if (!lien) await ouvrirEspace();
+    ecrireStock(CLE + "-envoye", JSON.stringify(brouillon));
     const o = await appelRelais("PUT", "/brouillon", { brouillon, version });
     version = o.version; ecrireStock(CLE + "-version", String(version));
     if (!aRenvoyer) { ecrireStock(CLE + "-attente", ""); signaler("enregistre", o.maj); }
   } catch (e) {
     aRenvoyer = false;
-    if (e.statut === 409) signaler("conflit", e.reponse); else if (e.statut === 401) signaler("refus", e.message);
+    if (e.statut === 409 && e.reponse.version !== version && [avant, lireStock(CLE + "-envoye")].includes(JSON.stringify(e.reponse.brouillon))) { version = e.reponse.version; aRenvoyer = true; }
+    else if (e.statut === 409) signaler("conflit", e.reponse); else if (e.statut === 401) signaler("refus", e.message);
     else { signaler("hors-ligne"); minuterie = setTimeout(synchroniser, 15000); }
   } finally { enCoursDenvoi = false; }
   if (aRenvoyer) { aRenvoyer = false; return synchroniser(); }
@@ -202,12 +260,14 @@ async function vider() {
   return lireStock(CLE + "-attente") !== "oui";
 }
 // À la fermeture d'une fiche : un commit sur la branche du contributeur
-async function enregistrerFiche(titre) {
+let fileCommits = Promise.resolve(); // un seul commit à la fois
+const enregistrerFiche = titre => fileCommits = fileCommits.then(async () => {
   if (!RELAIS || !await vider() || !lien) return;
-  try { await appelRelais("POST", "/enregistrer", { titre }); } catch { /* repris au prochain commit, au plus tard à la validation */ }
-}
+  try { while ((await appelRelais("POST", "/enregistrer", { titre })).reste) { /* un long enregistrement part en plusieurs fois */ } } catch { /* repris au prochain commit, au plus tard à la validation */ }
+});
 async function demanderValidation(d) {
   if (!await vider()) throw Object.assign(new Error("Connexion impossible. Votre travail est gardé sur cet appareil : réessayez dans un instant."), { statut: 0 });
+  await enregistrerFiche("Demande de validation");
   Object.assign(compte, d, await appelRelais("POST", "/valider", d));
 }
 // Deux appareils ont divergé : garder l'un ou l'autre, au choix de la personne
@@ -219,9 +279,9 @@ function resoudre(reponse, garderIci) {
 }
 
 // Noms des personnes vivantes, pour la famille approuvée : en mémoire seulement, jamais enregistrés sur l'appareil
-let nomsPrives = {};
+let nomsPrives = {}, souvenirs = {};
 async function chargerFamille() {
-  try { nomsPrives = (await appelRelais("GET", "/famille")).personnes; return true; } catch { nomsPrives = {}; return false; }
+  try { ({ personnes: nomsPrives, souvenirs } = await appelRelais("GET", "/famille")); return true; } catch { nomsPrives = {}; souvenirs = {}; return false; }
 }
 function appliquer() {
   P = structuredClone(BASE.personnes); F = structuredClone(BASE.familles);
@@ -263,6 +323,7 @@ function appliquer() {
     }
     for (const x of ["naissance", "deces"]) if (p[x] && !p[x].date && !p[x].lieu) delete p[x];
   }
+  for (const { de } of brouillon.s) P[de].etat ||= "modifié";
   for (const [k, champs] of Object.entries(brouillon.u)) {
     const f = familleDuCouple(F, k);
     if (!f) continue;
@@ -398,7 +459,7 @@ function resume() {
   return touches().map(id => {
     const x = brouillon.a.find(y => y.id === id);
     return { id, nom: nomDe(id), ajout: x && `${LIENS[x.lien]} ${nomDe(x.de)}`,
-      photos: brouillon.p.filter(y => y.de === id),
+      photos: brouillon.p.filter(y => y.de === id), audios: brouillon.s.filter(y => y.de === id),
       lignes: [...Object.entries(brouillon.m[id] || {}).map(([c, v]) => {
         const avant = lireChamp(BASE.personnes[id], c), lisible = c === "sexe" ? (v === "F" ? "femme" : "homme") : v || "(effacé)";
         return { champ: c, titre: CHAMPS[c].replace(" ?", ""), avant, apres: lisible };

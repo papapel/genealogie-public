@@ -421,7 +421,7 @@ function actualiser() {
   cadre = null; if (vueActive === "stats") statistiques();
 }
 const nombre = () => touches().length;
-const empreinteDe = () => JSON.stringify([brouillon.a, brouillon.m, brouillon.p, brouillon.u]);
+const empreinteDe = () => JSON.stringify([brouillon.a, brouillon.m, brouillon.p, brouillon.s, brouillon.u]);
 const bouton = (t, onclick, className = "") => el("button", { type: "button", textContent: t, onclick, className });
 
 function titrer() {
@@ -486,7 +486,7 @@ function annuler(id) {
   if (brouillon.a.some(x => x.id === id)) for (const x of brouillon.a) if (retires.has(x.de)) retires.add(x.id);
   brouillon.a = brouillon.a.filter(x => !retires.has(x.id));
   for (const x of retires) delete brouillon.m[x];
-  brouillon.p = brouillon.p.filter(x => !retires.has(x.de));
+  brouillon.p = brouillon.p.filter(x => !retires.has(x.de)); brouillon.s = brouillon.s.filter(x => !retires.has(x.de));
   for (const k of Object.keys(brouillon.u)) if (k.split("+").some(x => retires.has(x))) delete brouillon.u[k];
   enregistrer(); actualiser();
 }
@@ -563,6 +563,7 @@ function editer(id) {
     ...mariages(id, controler),
     ...verifierInsee(id),
     ...photosEditables(id),
+    ...souvenirsEditables(id),
     p.note && el("h3", { textContent: "Déjà dans l'arbre" }), p.note && el("p", { textContent: p.note }),
     el("h3", { textContent: "Ajouter un proche" }),
     el("div", { className: "ajouts" }, ...proches.filter(x => x[2]).map(([l, t]) => bouton(t, () => ajouter(l, id)))),
@@ -667,6 +668,7 @@ function enPhrases(changements) {
     }
     const m = t.match(/^([^:]+?) : (.*)$/s); if (!m || !p) continue;
     if (/^Photo/.test(m[1])) { p.autres.push("une photo ajoutée"); continue; }
+    if (m[1] === "Souvenir audio") { p.autres.push(`un souvenir audio : ${m[2].replace(" (réservé à la famille)", "")}`); continue; }
     if (m[1] === "Souvenir ou remarque") { p.autres.push(`un souvenir : « ${m[2]} »`); continue; }
     if (p.ajout || /^(Source|Sexe|Personne vivante)/.test(m[1])) continue;
     const quoi = m[1].toLowerCase(), [avant, apres] = m[2].includes(" → ") ? m[2].split(" → ") : ["", m[2]];
@@ -709,6 +711,42 @@ function dessinerTaches() {
     ...groupe("En cours", taches.filter(t => t.statut === "en-cours")), ...groupe("À faire", taches.filter(t => t.statut === "a-faire")),
     el("details", { open: !!tacheSur }, el("summary", { textContent: "Ajouter une tâche" }), el("div", { className: "corps" }, f)), ...groupe("Faites", taches.filter(t => t.statut === "faite"))));
   if (tacheSur) { titre.focus(); $("taches").querySelector("details").scrollIntoView(); }
+}
+
+/* ---------- Souvenirs audio ---------- */
+// Le fichier n'est chargé que si on veut l'écouter
+function lecteur(x) {
+  const boite = el("div", { className: "lecteur" }), poser = a => { const l = el("audio", { controls: true, src: a }); boite.replaceChildren(l); return l; };
+  if (apercus.has(x.id || x.fichier)) poser(apercus.get(x.id || x.fichier));
+  else {
+    const b = bouton("Écouter", async () => {
+      b.disabled = true; b.textContent = "Chargement…";
+      try { poser(await adresseAudio(x)).play().catch(() => {}); } catch { b.disabled = false; b.textContent = "Réessayer"; }
+    });
+    boite.append(b);
+  }
+  return boite;
+}
+function souvenirsEditables(id) {
+  const etat = el("p", { className: "alerte", id: "etat-audio" }); etat.setAttribute("role", "status");
+  const refaire = () => { const y = $("fiche").scrollTop; actualiser(); const o = ouverte; ouverte = null; editer(id); ouverte = o; $("fiche").scrollTop = y; };
+  const choix = el("input", { type: "file", accept: "audio/*,.m4a,.mp3,.aac,.ogg,.opus,.wav,.webm", id: "champ-audio", className: "invisible" });
+  choix.onchange = async () => {
+    const f = choix.files[0]; if (!f) return;
+    choix.disabled = true; etat.textContent = "Envoi de l'enregistrement…";
+    let erreur = "";
+    try { await ajouterAudio(f, id, n => etat.textContent = `Envoi de l'enregistrement : ${n} %. Gardez cette page ouverte.`); } catch (e) { erreur = e.message; }
+    if (ouverte?.id !== id) { actualiser(); return; }
+    refaire(); $("etat-audio").textContent = erreur;
+  };
+  return [el("h3", { textContent: "Souvenirs audio" }), el("p", { className: "source", textContent: "Une note vocale, un entretien, une chanson. Seule la famille approuvée pourra l'écouter." }),
+    ...brouillon.s.filter(x => x.de === id).map(x => {
+      const champ = (c, titre, exemple) => el("label", {}, el("span", { textContent: titre }), el("input", { type: "text", value: x[c], placeholder: exemple, oninput: ev => { x[c] = ev.target.value; enregistrer(); actualiser(); marquer(id); } }));
+      return el("div", { className: "photo" }, lecteur(x), champ("titre", "De quoi parle-t-il ?", "Les étés à Angles-sur-l'Anglin"), champ("qui", "Qui parle ?", "Tante Paulette, en 1985"),
+        el("label", { className: "case" }, el("span", { textContent: "La personne enregistrée est d'accord, ou elle est décédée (obligatoire)" }), el("input", { type: "checkbox", checked: x.accord, onchange: ev => { x.accord = ev.target.checked; enregistrer(); actualiser(); marquer(id); } })),
+        bouton("Retirer l'enregistrement", () => { brouillon.s = brouillon.s.filter(y => y !== x); enregistrer(); refaire(); }, "leger"));
+    }),
+    el("label", { className: "bouton-fichier" }, "Ajouter un fichier audio", choix), etat];
 }
 
 function photosEditables(id) {
@@ -798,7 +836,7 @@ function comparer() {
     ...changements.map(c => el("section", {},
       el("h2", {}, c.nom + " ", c.ajout && el("small", { textContent: c.ajout })),
       ...(P[c.id] ? encadreAlertes(c.id) : []),
-      ...(c.lignes.length ? c.lignes : c.photos.length ? [] : [{ titre: "Fiche", avant: "", apres: "à compléter" }]).map(l => el("div", { className: "rang" },
+      ...(c.lignes.length ? c.lignes : c.photos.length || c.audios.length ? [] : [{ titre: "Fiche", avant: "", apres: "à compléter" }]).map(l => el("div", { className: "rang" },
         colonne("avant", ""), colonne("apres", ""))).map((rang, i) => {
           const l = c.lignes[i] || { titre: "Fiche", avant: "", apres: "à compléter" };
           rang.children[0].append(el("span", { className: "source", textContent: l.titre }), el("p", { textContent: l.avant || (c.ajout ? "N'existe pas" : "Vide") }));
@@ -815,6 +853,9 @@ function comparer() {
         el("div", { className: "avant" }, el("span", { className: "source", textContent: "Photo" }), el("p", { textContent: "N'existe pas" })),
         el("div", { className: "apres" }, el("span", { className: "source", textContent: x.principale ? "Photo principale" : "Photo" }), vignette({ ...x, brouillon: true }),
           el("p", { textContent: legendeDe(x) || "Sans légende" }), el("p", { className: "source", textContent: (x.publiable ? "Visible sur le site" : "Reste privée") + (relecture ? ". L'image se trouve dans la pull request." : "") })))),
+      ...c.audios.map(x => el("div", { className: "rang" },
+        el("div", { className: "avant" }, el("span", { className: "source", textContent: "Souvenir audio" }), el("p", { textContent: "N'existe pas" })),
+        el("div", { className: "apres" }, el("span", { className: "source", textContent: "Souvenir audio, réservé à la famille" }), el("p", { textContent: [x.titre || "Sans titre", x.qui].filter(Boolean).join(", ") }), relecture ? el("p", { className: "source", textContent: "À écouter depuis la pull request." }) : lecteur(x)))),
       el("div", { className: "ajouts" }, bouton("Voir dans l'arbre", () => { montrer("arbre"); aller(c.id); }),
         !relecture && c.ajout ? bouton("Retirer cette personne", () => { annuler(c.id); enregistrerFiche("Personne retirée : " + c.nom); }) : "")))));
 }
@@ -824,7 +865,7 @@ function validation() {
   if (!nombre()) return panneau("Rien à valider pour l'instant", "neutre", el("p", { textContent: "Touchez une personne de l'arbre pour compléter sa fiche ou lui ajouter un proche." }));
   const champ = (id, titre, props = {}, type = "input") => el("label", {}, el("span", { textContent: titre }), el(type, { id: "moi-" + id, name: id, required: true, value: compte?.[id] || "", ...props }));
   const etat = el("p", { className: "alerte" }); etat.setAttribute("role", "status");
-  const envoi = el("button", { className: "fort", textContent: "Demander la validation", disabled: !RELAIS });
+  const envoi = el("button", { className: "fort", textContent: "Demander la validation", disabled: !RELAIS || sansAccord().length > 0 });
   if (!RELAIS) etat.textContent = "Aperçu : l'envoi sera actif après la mise en service.";
   const f = el("form", {},
     champ("prenom", "Prénom", { type: "text", autocomplete: "given-name", maxLength: 80 }),
@@ -846,7 +887,7 @@ function validation() {
     } catch (e) { etat.textContent = e.statut === undefined ? "Connexion impossible. Réessayez dans un instant." : e.message; envoi.disabled = false; }
   };
   const n = nombre();
-  panneau("Demander la validation", "neutre", el("p", { textContent: `${n > 1 ? n + " fiches ont" : "Une fiche a"} changé. Dites-nous qui vous êtes : votre contribution sera relue avant d'entrer dans l'arbre.` }), aPreciser(), datesDouteuses(), f);
+  panneau("Demander la validation", "neutre", el("p", { textContent: `${n > 1 ? n + " fiches ont" : "Une fiche a"} changé. Dites-nous qui vous êtes : votre contribution sera relue avant d'entrer dans l'arbre.` }), aPreciser(), datesDouteuses(), ...sansAccord(), f);
 }
 function encadreAlertes(id) {
   const l = incoherences(id);
@@ -855,6 +896,10 @@ function encadreAlertes(id) {
 function datesDouteuses() {
   const l = touches().filter(i => P[i] && incoherences(i).length);
   return l.length > 0 && el("div", { className: "photo attention" }, el("strong", { textContent: "Des dates à vérifier" }), el("p", { textContent: "Elles semblent impossibles. Une faute de frappe, peut-être ?" }), el("div", { className: "ajouts" }, ...l.map(i => bouton(nomComplet(P[i]), () => { montrer("arbre"); aller(i); }))));
+}
+function sansAccord() {
+  const l = [...new Set(brouillon.s.filter(x => !x.accord).map(x => x.de))];
+  return l.length ? [el("div", { className: "photo attention" }, el("strong", { textContent: "Il manque un accord" }), el("p", { textContent: "Avant l'envoi, cochez que la personne enregistrée est d'accord, ou retirez l'enregistrement." }), el("div", { className: "ajouts" }, ...l.map(i => bouton(nomComplet(P[i]), () => { montrer("arbre"); aller(i); }))))] : [];
 }
 function aPreciser() {
   const l = lieuxAPreciser();
@@ -887,9 +932,10 @@ function monHistorique() {
   return [el("h3", { textContent: "Mes contributions" }), liste];
 }
 function monTravail() {
-  panneau("Mon travail", "neutre", ...monHistorique(), ...autreAppareil(),
+  panneau("Mon travail", "neutre", ...autreAppareil(),
     el("h3", { textContent: "Arrêter" }),
-    confirmer("Effacer mon travail de cet appareil", () => { deconnecter(); etatCompte = ""; modeContribution(false); }));
+    confirmer("Effacer mon travail de cet appareil", () => { deconnecter(); etatCompte = ""; modeContribution(false); }),
+    ...monHistorique());
 }
 function confirmer(texte, action) {
   const b = bouton(texte, () => { if (b.dataset.sur) return action(); b.dataset.sur = "oui"; b.textContent = "Confirmer : " + texte.toLowerCase(); }, "leger");
@@ -959,6 +1005,7 @@ function ouvrir(id) {
   if (!p.vivant) bloc("Notes", para(p.note));
   const autres = (p.photos || []).filter(x => !x.principale);
   if (autres.length) bloc("Photos", galerie(autres));
+  bloc("Souvenirs audio", ...(souvenirs[id] || []).map(x => el("div", { className: "photo" }, el("strong", { textContent: x.titre || "Souvenir" }), x.qui && el("p", { className: "source", textContent: x.qui }), lecteur(x))));
   bloc("Souvenir ou remarque proposé", para(p.ajout), para(p.ajout && p.source && "Source : " + p.source, "source"));
   if (p.dit_vivant) bloc("Personne vivante", para("Ses informations ne seront pas publiées."));
 

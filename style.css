@@ -143,6 +143,8 @@ button.vie:hover{background:var(--champ)}
 .attention{border:2px solid #b0603c}
 .volets{display:inline-flex;margin-bottom:18px}
 .meld .corps textarea{margin:6px 0 10px}
+.lecteur{margin:8px 0}.lecteur audio{display:block;width:100%}
+.lecteur button{border:0;background:var(--encre);color:var(--fond);border-radius:10px;min-height:44px;padding:0 18px;font-weight:600}
 .envoi{border-top:1px solid var(--trait);padding:6px 0}
 .envoi summary{min-height:44px;display:flex;gap:6px;align-items:center;cursor:pointer;flex-wrap:wrap}
 .envoi .detail{padding-left:16px;font-size:15px}
