@@ -39,7 +39,14 @@ window.ARBRE = {
     "source": "Fichier INSEE des personnes décédées (matchID)"
    },
    "branche": "buntschu",
-   "sosa": 3
+   "sosa": 3,
+   "photos": [
+    {
+     "id": "7b38deac7b693343cee517730d0f17ba",
+     "date": "28 avril 2022",
+     "principale": true
+    }
+   ]
   },
   "I4": {
    "prenom": "Jean",
