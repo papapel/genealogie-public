@@ -113,7 +113,7 @@ async function connecter() {
 function deconnecter() {
   clearTimeout(minuterie);
   for (const c of [CLE_LIEN, CLE_MODE, CLE, CLE + "-attente", CLE + "-version"]) ecrireStock(c, "");
-  lien = ""; compte = null; version = 0; brouillon = neuf();
+  lien = ""; compte = null; version = 0; brouillon = neuf(); nomsPrives = {};
 }
 function planifier(delai = 1500) {
   if (!RELAIS) return;
@@ -208,8 +208,14 @@ function resoudre(reponse, garderIci) {
   ecrireStock(CLE, JSON.stringify(brouillon)); ecrireStock(CLE + "-attente", ""); ecrireStock(CLE + "-version", String(version)); signaler("enregistre", reponse.maj);
 }
 
+// Noms des personnes vivantes, pour la famille approuvée : en mémoire seulement, jamais enregistrés sur l'appareil
+let nomsPrives = {};
+async function chargerFamille() {
+  try { nomsPrives = (await appelRelais("GET", "/famille")).personnes; return true; } catch { nomsPrives = {}; return false; }
+}
 function appliquer() {
   P = structuredClone(BASE.personnes); F = structuredClone(BASE.familles);
+  if (!relecture) for (const [id, n] of Object.entries(nomsPrives)) if (P[id]?.vivant) Object.assign(P[id], { prenom: n.prenom, nom: n.nom, sexe: n.sexe });
   if (!apres) return;
   const famille = test => Object.values(F).find(test);
   for (const { id, lien, de } of brouillon.a) {
@@ -357,7 +363,7 @@ function lienEntre(a, b) {
 const etape = (x, y) => parents(x).includes(y) ? accorde(P[x], "fils de", "fille de") : parents(y).includes(x) ? accorde(P[x], "père de", "mère de") : accorde(P[x], "conjoint de", "conjointe de");
 
 const prenom = p => p.usuel || p.prenom || "Prénom inconnu";
-const nomComplet = p => p.vivant ? "Personne vivante" : `${prenom(p)} ${p.nom || ""}`.trim();
+const nomComplet = p => p.vivant && !p.prenom ? "Personne vivante" : `${prenom(p)} ${p.nom || ""}`.trim();
 
 // Liste des changements, personne par personne : sert à la comparaison
 function resume() {

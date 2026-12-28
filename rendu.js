@@ -61,7 +61,8 @@ function carte(id) {
   b.dataset.id = id;
   if (p.vivant) {
     b.classList.add("vivant");
-    b.append(el("span", { className: "nom", textContent: "Personne vivante" }), el("span", { className: "dates", textContent: "Fiche masquée" }));
+    if (p.prenom) b.append(el("span", { textContent: p.prenom }), el("span", { className: "nom", textContent: p.nom }), el("span", { className: "dates", textContent: "Visible de la famille" }));
+    else b.append(el("span", { className: "nom", textContent: "Personne vivante" }), el("span", { className: "dates", textContent: "Fiche masquée" }));
   } else {
     if (p.branche) b.classList.add("b-" + p.branche);
     if (!p.sosa) b.classList.add("allie");
@@ -381,7 +382,7 @@ $("guide").append(el("div", { className: "guide" },
 let brancheActive = null;
 const simple = s => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 let texte;
-const indexer = () => texte = Object.fromEntries(Object.entries(P).map(([id, p]) => [id, p.vivant ? "" : simple([
+const indexer = () => texte = Object.fromEntries(Object.entries(P).map(([id, p]) => [id, p.vivant && !p.prenom ? "" : simple([
   p.prenom, p.usuel, p.nom, p.metier, p.residence, p.naissance?.lieu, p.naissance?.date, p.deces?.lieu, p.deces?.date].filter(Boolean).join(" "))]));
 function filtrer() {
   const mots = simple($("recherche").value).split(/\s+/).filter(Boolean);
@@ -733,18 +734,18 @@ function barreLien() {
 function montrerLien(a, b) {
   barreLien();
   if (a === b) { ouvrir(a); return; }
-  const r = lienEntre(a, b);
+  const r = lienEntre(a, b), masque = [a, b].some(i => P[i].vivant && !P[i].prenom);
   const choix = (quel, v) => {
-    const s = el("select", { id: "lien-" + quel }, ...Object.keys(P).filter(i => !P[i].vivant).sort((x, y) => nomComplet(P[x]).localeCompare(nomComplet(P[y]), "fr")).map(i => el("option", { value: i, textContent: nomComplet(P[i]) + (P[i].naissance?.annee ? ` (${P[i].naissance.annee})` : "") })));
+    const s = el("select", { id: "lien-" + quel }, ...Object.keys(P).filter(i => !P[i].vivant || P[i].prenom).sort((x, y) => nomComplet(P[x]).localeCompare(nomComplet(P[y]), "fr")).map(i => el("option", { value: i, textContent: nomComplet(P[i]) + (P[i].naissance?.annee ? ` (${P[i].naissance.annee})` : "") })));
     s.value = v; s.onchange = () => montrerLien(quel === "a" ? s.value : a, quel === "b" ? s.value : b);
     return s;
   };
   panneau("Leur lien", "neutre",
-    P[a].vivant || P[b].vivant ? null : el("label", {}, el("span", { textContent: "Entre" }), choix("a", a)), P[a].vivant || P[b].vivant ? null : el("label", {}, el("span", { textContent: "et" }), choix("b", b)),
+    masque ? null : el("label", {}, el("span", { textContent: "Entre" }), choix("a", a)), masque ? null : el("label", {}, el("span", { textContent: "et" }), choix("b", b)),
     el("p", { className: "reponse", textContent: r.phrase }),
     r.communs.length > 0 && el("p", { textContent: (r.communs.length > 1 ? "Ancêtres communs : " : "Ancêtre commun : ") + r.communs.map(i => nomComplet(P[i])).join(" et ") }),
     r.chemin.length > 2 && el("h3", { textContent: "Le chemin" }),
-    r.chemin.length > 2 && el("ol", { className: "chemin" }, ...r.chemin.map((x, i) => el("li", {}, P[x].vivant ? "Personne vivante" : bouton(nomComplet(P[x]), () => aller(x), "leger"), i < r.chemin.length - 1 ? el("span", { className: "source", textContent: etape(x, r.chemin[i + 1]) }) : null))));
+    r.chemin.length > 2 && el("ol", { className: "chemin" }, ...r.chemin.map((x, i) => el("li", {}, P[x].vivant && !P[x].prenom ? "Personne vivante" : bouton(nomComplet(P[x]), () => aller(x), "leger"), i < r.chemin.length - 1 ? el("span", { className: "source", textContent: etape(x, r.chemin[i + 1]) }) : null))));
   chemin = r.chemin; montrer("arbre"); filtrer();
   const vusIci = chemin.filter(x => pos[x]);
   if (vusIci.length) centrer(vusIci[Math.floor(vusIci.length / 2)]);
@@ -918,7 +919,7 @@ function ouvrir(id) {
   const para = (t, classe = "") => t ? el("p", { textContent: t, className: classe }) : null;
   const lieuDate = ev => [ev.date, ev.lieu].filter(Boolean).join(", ");
 
-  if (p.vivant) corps.append(para("Les informations sur les personnes vivantes ne sont pas publiées sur ce site."));
+  if (p.vivant) corps.append(para(p.prenom ? "Son nom n'est montré qu'à la famille approuvée. Ses dates et ses photos ne sont pas affichées." : "Les informations sur les personnes vivantes ne sont pas publiées sur ce site."));
   else {
     const portrait = p.photos?.find(x => x.principale);
     if (portrait) bandeau.append(el("button", { type: "button", className: "visage", ariaLabel: "Agrandir la photo", onclick: () => agrandir(p.photos, portrait) }, vignette(portrait)));
@@ -936,13 +937,13 @@ function ouvrir(id) {
   if (p.dit_vivant) bloc("Personne vivante", para("Ses informations ne seront pas publiées."));
 
   const liens = (titre, ids) => ids.length && bloc(titre, el("ul", {}, ...ids.map(x =>
-    el("li", {}, P[x].vivant ? "Personne vivante" : el("button", { type: "button", textContent: nomComplet(P[x]), onclick: () => aller(x) })))));
+    el("li", {}, P[x].vivant && !P[x].prenom ? "Personne vivante" : el("button", { type: "button", textContent: nomComplet(P[x]), onclick: () => aller(x) })))));
   liens("Parents", parents(id));
   liens(conjoints(id).length > 1 ? "Conjoints" : "Conjoint", conjoints(id));
   liens("Enfants", enfants(id).sort(parNaissance));
   liens("Frères et sœurs", fratrie(id).sort(parNaissance));
   if (!p.vivant && !relecture && id !== centre) corps.append(el("h3", { textContent: "Sa famille" }), el("div", { className: "ajouts" }, bouton("Quel est son lien avec…", () => choisirSecond(id)), bouton("Centrer l'arbre sur cette personne", () => centrerSur(id))));
-  if (p.vivant || id === centre) corps.append(el("div", { className: "ajouts" }, !p.vivant && bouton("Quel est son lien avec…", () => choisirSecond(id))));
+  if (p.vivant || id === centre) corps.append(el("div", { className: "ajouts" }, (!p.vivant || p.prenom) && bouton("Quel est son lien avec…", () => choisirSecond(id))));
   if (p.sosa) corps.append(el("h3", { textContent: "Numéro Sosa" }), para(String(p.sosa)));
 
   fiche.replaceChildren(bandeau, corps);
@@ -978,5 +979,5 @@ actualiser();
 cadrer();
 if (innerWidth <= 800 && !centre) defile.scrollLeft = 0;
 if (relecture) montrer("comparer"); else suivreLien();
-connecter().then(change => { if (change) { $("fiche").hidden = true; ouverte = null; actualiser(); if (!apres || vueActive !== "taches") appelRelais("GET", "/taches").then(o => { ({ taches, albums } = o); grouper(); filtrer(); }, () => {}); } });
+connecter().then(change => { if (change) { $("fiche").hidden = true; ouverte = null; actualiser(); if (!apres || vueActive !== "taches") appelRelais("GET", "/taches").then(o => { ({ taches, albums } = o); grouper(); filtrer(); }, () => {}); } }).then(async () => { if (compte && await chargerFamille()) actualiser(); });
 }
