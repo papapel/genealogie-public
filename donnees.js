@@ -587,7 +587,7 @@ window.ARBRE = {
    "deces": {
     "date": "17 février 2025",
     "annee": 2025,
-    "lieu": "Saint-Michel, Charente",
+    "lieu": "Paris 12e arrondissement, Saint-Michel",
     "source": "Fichier INSEE des personnes décédées (matchID)",
     "verifie": true
    },
@@ -614,6 +614,39 @@ window.ARBRE = {
    "branche": "buntschu"
   },
   "C8": {
+   "vivant": true
+  },
+  "P1": {
+   "vivant": true
+  },
+  "P2": {
+   "vivant": true
+  },
+  "P3": {
+   "vivant": true
+  },
+  "P4": {
+   "vivant": true
+  },
+  "P5": {
+   "vivant": true
+  },
+  "P6": {
+   "vivant": true
+  },
+  "P7": {
+   "vivant": true
+  },
+  "P8": {
+   "vivant": true
+  },
+  "P9": {
+   "vivant": true
+  },
+  "P10": {
+   "vivant": true
+  },
+  "P11": {
    "vivant": true
   }
  },
@@ -781,6 +814,35 @@ window.ARBRE = {
    "enfants": [
     "I31"
    ]
+  },
+  "FP1": {
+   "pere": "P1",
+   "mere": "C6"
+  },
+  "FP2": {
+   "pere": "S0",
+   "mere": "P3",
+   "enfants": [
+    "P2",
+    "P4",
+    "P7"
+   ]
+  },
+  "FP3": {
+   "pere": "P5",
+   "mere": "P4",
+   "enfants": [
+    "P6"
+   ]
+  },
+  "FP4": {
+   "pere": "P2",
+   "mere": "P8",
+   "enfants": [
+    "P9",
+    "P10",
+    "P11"
+   ]
   }
  },
  "lieux": {
@@ -873,10 +935,6 @@ window.ARBRE = {
   "Saint-Avold, Moselle": [
    49.1299,
    6.7151
-  ],
-  "Saint-Michel, Charente": [
-   45.6403,
-   0.1101
   ],
   "Senones, Vosges": [
    48.4036,
