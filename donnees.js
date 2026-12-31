@@ -111,7 +111,7 @@ window.ARBRE = {
     "lieu": "Fribourg, Suisse"
    },
    "deces": {
-    "date": "vers avril 1941",
+    "date": "22 avril 1941",
     "annee": 1941,
     "lieu": "Angles-sur-l'Anglin, Vienne",
     "note": "Mort un mardi à Angles-sur-l'Anglin (Vienne), à 48 ans, d'une maladie contractée pendant la guerre ; probablement le 22 avril 1941. Source : nécrologie, journal fribourgeois (La Liberté ?), vers le 29 avril 1941"
@@ -221,8 +221,9 @@ window.ARBRE = {
     "lieu": "Canton de Fribourg, Suisse"
    },
    "deces": {
-    "date": "1923",
-    "annee": 1923,
+    "date": "2 juin 1924",
+    "annee": 1924,
+    "lieu": "Paris",
     "note": "Veuvage de Jean-Gabriel depuis 1923 — tradition familiale"
    },
    "branche": "buntschu",
@@ -511,6 +512,16 @@ window.ARBRE = {
    "prenom": "Charles",
    "nom": "BUNTSCHU",
    "sexe": "M",
+   "naissance": {
+    "date": "11 juillet 1895",
+    "annee": 1895,
+    "lieu": "Fribourg , Suisse"
+   },
+   "deces": {
+    "date": "9 septembre 1941",
+    "annee": 1941,
+    "lieu": "Angles-sur-l'Anglin, Vienne"
+   },
    "branche": "buntschu",
    "note": "Fils de Jean-Gabriel BUNTSCHU, frère d'Édouard ; ingénieur mécanicien à Paris ; mort d'un cancer (côlon ou moelle épinière), avant son père — tradition familiale"
   },
@@ -518,6 +529,16 @@ window.ARBRE = {
    "prenom": "Maria",
    "nom": "BUNTSCHU",
    "sexe": "F",
+   "naissance": {
+    "date": "5 janvier 1891",
+    "annee": 1891,
+    "lieu": "Fribourg, Suisse"
+   },
+   "deces": {
+    "date": "2 janvier 1945",
+    "annee": 1945,
+    "lieu": "Angles-sur-l'Anglin, Vienne"
+   },
    "branche": "buntschu",
    "note": "Fille de Jean-Gabriel BUNTSCHU, appelée « Tantine » ; morte avant son père — tradition familiale"
   },
@@ -525,9 +546,15 @@ window.ARBRE = {
    "prenom": "Gabriel dit « Tonton Gaby »",
    "nom": "BUNTSCHU",
    "sexe": "M",
+   "naissance": {
+    "date": "1er octobre 1896",
+    "annee": 1896,
+    "lieu": "Fribourg, Suisse"
+   },
    "deces": {
-    "date": "1972",
-    "annee": 1972
+    "date": "4 août 1972",
+    "annee": 1972,
+    "lieu": "Paris"
    },
    "branche": "buntschu",
    "note": "Fils de Jean-Gabriel ; musicien de métier — tradition familiale"
@@ -546,7 +573,7 @@ window.ARBRE = {
    "deces": {
     "date": "18 mai 1989",
     "annee": 1989,
-    "lieu": "Paris Ve",
+    "lieu": "Paris",
     "source": "Fichier INSEE des personnes décédées (matchID)",
     "verifie": true
    },
@@ -614,7 +641,18 @@ window.ARBRE = {
    "branche": "buntschu"
   },
   "C8": {
-   "vivant": true
+   "prenom": "Paul",
+   "nom": "BERNARD",
+   "sexe": "M",
+   "naissance": {
+    "date": "1917",
+    "annee": 1917
+   },
+   "deces": {
+    "date": "1972",
+    "annee": 1972
+   },
+   "note": "Banquier ; époux d'Anne-Marie BUNTSCHU ; maison de vacances à Albepierre (Cantal)"
   },
   "P1": {
    "vivant": true
@@ -648,6 +686,24 @@ window.ARBRE = {
   },
   "P11": {
    "vivant": true
+  },
+  "P12": {
+   "vivant": true
+  },
+  "P13": {
+   "vivant": true
+  },
+  "P14": {
+   "vivant": true
+  },
+  "P15": {
+   "prenom": "Hélène",
+   "nom": "MAISONNET",
+   "deces": {
+    "date": "avril 1979",
+    "annee": 1979,
+    "lieu": "Paris"
+   }
   }
  },
  "familles": {
@@ -660,7 +716,12 @@ window.ARBRE = {
   },
   "FC2": {
    "pere": "C8",
-   "mere": "C5"
+   "mere": "C5",
+   "mariage": {
+    "date": "1951",
+    "annee": 1951,
+    "lieu": "Paris"
+   }
   },
   "F1": {
    "pere": "I2",
@@ -843,6 +904,26 @@ window.ARBRE = {
     "P10",
     "P11"
    ]
+  },
+  "FP5": {
+   "pere": "C7",
+   "mere": "P12"
+  },
+  "FP6": {
+   "pere": "S1",
+   "mere": "P13",
+   "enfants": [
+    "P14"
+   ]
+  },
+  "FP7": {
+   "pere": "C4",
+   "mere": "P15",
+   "mariage": {
+    "date": "1946",
+    "annee": 1946,
+    "lieu": "Angles-sur-l'Anglin, Vienne"
+   }
   }
  },
  "lieux": {
@@ -906,10 +987,6 @@ window.ARBRE = {
   "Paris": [
    48.8566,
    2.3522
-  ],
-  "Paris Ve": [
-   48.8448,
-   2.3471
   ],
   "Paris XIIe": [
    48.8412,
