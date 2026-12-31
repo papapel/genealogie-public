@@ -185,6 +185,11 @@ function centrer(id) {
 }
 $("plus").onclick = () => zoomer(z * 1.25);
 $("moins").onclick = () => zoomer(z / 1.25);
+$("exporter").onclick = () => panneau("Exporter l'arbre", "neutre",
+  el("p", { textContent: "Ce fichier GEDCOM s'importe dans Geneanet, MyHeritage, Filae et la plupart des logiciels de généalogie." }),
+  el("a", { className: "telecharger", href: "arbre.ged", download: "vialletelle-buntschu.ged", textContent: "Télécharger le fichier" }),
+  el("p", { className: "source", textContent: "Il contient l'arbre officiel, sans les personnes vivantes, les photos ni les souvenirs audio. Une contribution en cours n'y figure pas." }),
+  el("p", { className: "source", textContent: "Les arbres importés sur ces sites sont souvent visibles de tous : regardez leurs réglages. Une correction faite là-bas ne revient pas ici." }));
 $("ajuster").onclick = () => zoomer(Math.min(1, defile.clientWidth / large, defile.clientHeight / haut));
 defile.addEventListener("wheel", ev => {
   if (!ev.ctrlKey && !ev.metaKey) return;
